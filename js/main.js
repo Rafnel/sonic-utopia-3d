@@ -1,0 +1,1286 @@
+import * as THREE from 'three';
+import { createTextures } from './textures.js';
+import { SoundEngine } from './audio.js';
+import { buildGreenHillWorld, WORLD_RADIUS } from './world_greenhill.js';
+import { buildChaoGardenWorld, GARDEN_RADIUS } from './world_chao.js';
+import { createSonicModel } from './sonic3d.js';
+
+// ============================================================================
+// SONIC UTOPIA 3D SANDBOX + SA2 3D CHAO GARDEN — CORE ENGINE
+// 60Hz fixed timestep, true 3D slope momentum, spindash, 3D loop-de-loop,
+// 3D Homing Attack, dynamic FOV camera, Neon Postgres persistence, & mobile UI
+// ============================================================================
+
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 1100);
+const textures = createTextures();
+const audio = new SoundEngine();
+
+const greenHill = buildGreenHillWorld(scene, textures);
+const chaoGarden = buildChaoGardenWorld(scene, textures);
+chaoGarden.root.visible = false;
+
+const sonicModel = createSonicModel();
+scene.add(sonicModel.root);
+scene.add(sonicModel.shadowDisc);
+
+// 3D Speed Particle Burst Pool (ring sparkles, spindash dust, homing cyan trail!)
+const fxParticles = [];
+const fxGeo = new THREE.SphereGeometry(0.28, 6, 6);
+function spawnFx(pos, color, count = 6, spread = 8, life = 0.45) {
+    for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(fxGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 }));
+        mesh.position.copy(pos);
+        scene.add(mesh);
+        fxParticles.push({
+            mesh,
+            vel: new THREE.Vector3(
+                (Math.random() - 0.5) * spread,
+                Math.random() * spread * 0.75 + 2,
+                (Math.random() - 0.5) * spread
+            ),
+            life,
+            maxLife: life
+        });
+    }
+}
+
+// ============================================================================
+// PERSISTENT ACCOUNT & CHAO STATE (Neon Postgres via /api/* + local fallback)
+// ============================================================================
+const LOCAL_KEY = 'sonic_utopia_3d_local_v1';
+let accountState = {
+    mode: 'loading',
+    user: { player_tag: 'UTOPIA-GUEST', rings: 30, total_rings_earned: 30, top_speed: 0 },
+    chao: [
+        { id: 'local_1', name: 'Cheese', variant: 'normal', stage: 'child', alignment: 10, swim: 3, fly: 2, run: 4, power: 2, stamina: 12, happiness: 80, hunger: 85, hat: null, pos_x: -4, pos_z: 6 },
+        { id: 'local_2', name: 'Pip', variant: 'sky', stage: 'egg', alignment: 0, swim: 1, fly: 1, run: 1, power: 1, stamina: 10, happiness: 70, hunger: 80, hat: null, pos_x: 5, pos_z: 5 }
+    ],
+    inventory: { fruit_garden: 2 },
+    catalog: null
+};
+
+function saveLocalFallback() {
+    try {
+        localStorage.setItem(LOCAL_KEY, JSON.stringify({
+            user: accountState.user,
+            chao: accountState.chao,
+            inventory: accountState.inventory
+        }));
+    } catch (_) {}
+}
+
+function loadLocalFallback() {
+    try {
+        const raw = localStorage.getItem(LOCAL_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed.user) accountState.user = parsed.user;
+            if (Array.isArray(parsed.chao)) accountState.chao = parsed.chao;
+            if (parsed.inventory) accountState.inventory = parsed.inventory;
+        }
+    } catch (_) {}
+}
+
+async function fetchAccountState() {
+    try {
+        const res = await fetch('/api/me', { credentials: 'include' });
+        const data = await res.json();
+        if (data && data.mode === 'postgres' && data.user) {
+            accountState = data;
+        } else {
+            loadLocalFallback();
+            if (data && data.catalog) accountState.catalog = data.catalog;
+            accountState.mode = 'local';
+        }
+    } catch (_) {
+        loadLocalFallback();
+        accountState.mode = 'local';
+    }
+    chaoGarden.syncChaoList(accountState.chao);
+    updateAccountHud();
+}
+
+async function bankRingsToServer(amount, topSpeed) {
+    if (amount <= 0 && topSpeed <= (accountState.user.top_speed || 0)) return;
+    if (accountState.mode === 'postgres') {
+        try {
+            const res = await fetch('/api/rings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ rings: amount, topSpeed })
+            });
+            const data = await res.json();
+            if (res.ok && data.user) {
+                accountState = data;
+                chaoGarden.syncChaoList(accountState.chao);
+                updateAccountHud();
+                return;
+            }
+        } catch (_) {}
+    }
+    accountState.user.rings = (accountState.user.rings || 0) + amount;
+    accountState.user.total_rings_earned = (accountState.user.total_rings_earned || 0) + amount;
+    accountState.user.top_speed = Math.max(accountState.user.top_speed || 0, Math.floor(topSpeed));
+    saveLocalFallback();
+    updateAccountHud();
+}
+
+async function sendChaoAction(payload) {
+    if (accountState.mode === 'postgres') {
+        try {
+            const res = await fetch('/api/chao/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showToast(data.error || 'Action failed');
+                return false;
+            }
+            accountState = data;
+            chaoGarden.syncChaoList(accountState.chao);
+            updateAccountHud();
+            renderChaoModal();
+            return true;
+        } catch (_) {
+            showToast('Network error');
+            return false;
+        }
+    }
+
+    // Local fallback mirrors server logic
+    const cat = accountState.catalog;
+    if (payload.action === 'pet') {
+        const c = accountState.chao.find((x) => x.id === payload.chaoId);
+        if (c) { c.happiness = Math.min(100, (c.happiness || 60) + 10); c.alignment = Math.min(100, (c.alignment || 0) + 2); }
+    } else if (payload.action === 'hatch') {
+        const c = accountState.chao.find((x) => x.id === payload.chaoId);
+        if (c) { c.stage = 'child'; c.happiness = Math.min(100, (c.happiness || 60) + 15); }
+    } else if (payload.action === 'harvest') {
+        accountState.inventory.fruit_garden = Math.min(25, (accountState.inventory.fruit_garden || 0) + 1);
+    } else if (payload.action === 'buy' && cat) {
+        const all = [...cat.eggs, ...cat.fruits, ...cat.hats];
+        const item = all.find((x) => x.id === payload.itemId);
+        if (!item || accountState.user.rings < item.price) { showToast('Not enough rings!'); return false; }
+        accountState.user.rings -= item.price;
+        if (item.variant) {
+            if (accountState.chao.length >= 8) { accountState.user.rings += item.price; showToast('Garden full!'); return false; }
+            accountState.chao.push({
+                id: 'local_' + Date.now(), name: 'Mochi', variant: item.variant, stage: 'egg',
+                alignment: 0, swim: 1, fly: 1, run: 1, power: 1, stamina: 10, happiness: 70, hunger: 80, hat: null,
+                pos_x: (Math.random() - 0.5) * 16, pos_z: 3 + Math.random() * 10
+            });
+        } else {
+            accountState.inventory[item.id] = (accountState.inventory[item.id] || 0) + 1;
+        }
+    } else if (payload.action === 'feed' && cat) {
+        const c = accountState.chao.find((x) => x.id === payload.chaoId);
+        const item = cat.fruits.find((x) => x.id === payload.itemId);
+        if (!c || !item || !(accountState.inventory[item.id] > 0)) return false;
+        accountState.inventory[item.id]--;
+        if (['swim', 'fly', 'run', 'power', 'stamina'].includes(item.stat)) c[item.stat] = Math.min(99, (c[item.stat] || 1) + item.gain);
+        if (item.stat === 'hero' || item.stat === 'dark') c.alignment = Math.max(-100, Math.min(100, (c.alignment || 0) + item.gain));
+        c.hunger = Math.min(100, (c.hunger || 70) + (item.hunger || 25));
+        c.happiness = Math.min(100, (c.happiness || 70) + (item.happiness || 8));
+        if (c.stage === 'child' && (c.swim + c.fly + c.run + c.power + c.stamina) >= 35) c.stage = 'adult';
+    } else if (payload.action === 'equip_hat') {
+        const c = accountState.chao.find((x) => x.id === payload.chaoId);
+        if (c) c.hat = payload.hatId || null;
+    }
+    saveLocalFallback();
+    chaoGarden.syncChaoList(accountState.chao);
+    updateAccountHud();
+    renderChaoModal();
+    return true;
+}
+
+// ============================================================================
+// PLAYER & WORLD STATE
+// ============================================================================
+let currentMode = 'greenhill'; // 'greenhill' | 'chao'
+let activeWorld = greenHill;
+let sessionRings = 0;
+let sessionTopSpeed = 0;
+let portalCooldown = 0;
+
+const player = {
+    pos: new THREE.Vector3(0, greenHill.getHeight(0, 12), 12),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: Math.PI, // Facing -Z straight toward the Giant 3D Loop & speed valley!
+    turnRate: 0,
+    horizSpeed: 0,
+    grounded: true,
+    rolling: false,
+    ballAir: false,
+    spindash: false,
+    spindashCharge: 0,
+    homingActive: false,
+    homingTarget: null,
+    homingLockTarget: null,
+    homingUsed: false,
+    homingTimer: 0,
+    homingGrace: 0,
+    inLoop: false,
+    loopProgress: 0,
+    loopSpeed: 0,
+    loopCooldown: 0,
+    hurtTimer: 0,
+    invulnTimer: 0,
+    runPhase: 0
+};
+
+// Dynamic Sonic Utopia Camera
+const cam = {
+    yaw: Math.PI,
+    pitch: 0.24,
+    dist: 11.5,
+    currentPos: new THREE.Vector3(0, 8, 24),
+    lookTarget: new THREE.Vector3(0, 4, 12)
+};
+
+// ============================================================================
+// UNIFIED DESKTOP + MOBILE (LANDSCAPE & PORTRAIT) INPUTS
+// ============================================================================
+const keys = {
+    up: false, down: false, left: false, right: false,
+    jump: false, jumpPressed: false,
+    roll: false, rollPressed: false,
+    camLeft: false, camRight: false,
+    interactPressed: false
+};
+const stick = { active: false, id: null, startX: 0, startY: 0, x: 0, y: 0 };
+const camDrag = { active: false, id: null, lastX: 0, lastY: 0 };
+
+window.addEventListener('keydown', (e) => {
+    audio.init();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        if (!document.getElementById('chao-modal').classList.contains('open')) e.preventDefault();
+    }
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = true;
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
+    if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
+    if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
+    if (e.code === 'KeyQ') keys.camLeft = true;
+    if (e.code === 'KeyE') { keys.camRight = true; if (!e.repeat) keys.interactPressed = true; }
+    if (e.code === 'KeyP' && !e.repeat) keys.interactPressed = true;
+    if (e.code === 'Space' || e.code === 'KeyZ') {
+        if (!keys.jump) keys.jumpPressed = true;
+        keys.jump = true;
+    }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC' || e.code === 'KeyX') {
+        if (!keys.roll) keys.rollPressed = true;
+        keys.roll = true;
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = false;
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = false;
+    if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
+    if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
+    if (e.code === 'KeyQ') keys.camLeft = false;
+    if (e.code === 'KeyE') keys.camRight = false;
+    if (e.code === 'Space' || e.code === 'KeyZ') keys.jump = false;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC' || e.code === 'KeyX') keys.roll = false;
+});
+
+// Mouse drag on canvas to orbit camera cleanly on desktop
+canvas.addEventListener('pointerdown', (e) => {
+    audio.init();
+    if (e.pointerType === 'mouse') {
+        camDrag.active = true;
+        camDrag.id = e.pointerId;
+        camDrag.lastX = e.clientX;
+        camDrag.lastY = e.clientY;
+    }
+});
+window.addEventListener('pointermove', (e) => {
+    if (camDrag.active && e.pointerId === camDrag.id) {
+        const dx = e.clientX - camDrag.lastX;
+        const dy = e.clientY - camDrag.lastY;
+        camDrag.lastX = e.clientX;
+        camDrag.lastY = e.clientY;
+        cam.yaw -= dx * 0.0065;
+        cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * 0.0045, 0.08, 0.65);
+    }
+});
+window.addEventListener('pointerup', (e) => {
+    if (camDrag.active && e.pointerId === camDrag.id) camDrag.active = false;
+});
+
+// Mobile Floating Left Thumbstick + Right-side Camera Swipe
+const stickZone = document.getElementById('stick-zone');
+const stickBase = document.getElementById('stick-base');
+const stickKnob = document.getElementById('stick-knob');
+
+function bindTouchControls() {
+    stickZone.addEventListener('touchstart', (e) => {
+        audio.init();
+        if (stick.active) return;
+        const t = e.changedTouches[0];
+        stick.active = true;
+        stick.id = t.identifier;
+        stick.startX = t.clientX;
+        stick.startY = t.clientY;
+        stick.x = 0;
+        stick.y = 0;
+        stickBase.style.left = `${t.clientX}px`;
+        stickBase.style.top = `${t.clientY}px`;
+        stickBase.classList.add('active');
+        stickKnob.style.transform = 'translate(-50%, -50%)';
+        e.preventDefault();
+    }, { passive: false });
+
+    stickZone.addEventListener('touchmove', (e) => {
+        if (!stick.active) return;
+        for (const t of e.changedTouches) {
+            if (t.identifier === stick.id) {
+                const maxR = 46;
+                let dx = t.clientX - stick.startX;
+                let dy = t.clientY - stick.startY;
+                const d = Math.hypot(dx, dy);
+                if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+                stick.x = dx / maxR;
+                stick.y = dy / maxR;
+                stickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+                e.preventDefault();
+                break;
+            }
+        }
+    }, { passive: false });
+
+    const endStick = (e) => {
+        if (!stick.active) return;
+        for (const t of e.changedTouches) {
+            if (t.identifier === stick.id) {
+                stick.active = false;
+                stick.id = null;
+                stick.x = 0;
+                stick.y = 0;
+                stickBase.classList.remove('active');
+                stickKnob.style.transform = 'translate(-50%, -50%)';
+                break;
+            }
+        }
+    };
+    stickZone.addEventListener('touchend', endStick);
+    stickZone.addEventListener('touchcancel', endStick);
+
+    // Right-side touch swipe to orbit camera smoothly on phone
+    canvas.addEventListener('touchstart', (e) => {
+        audio.init();
+        if (camDrag.active) return;
+        for (const t of e.changedTouches) {
+            if (t.clientX > window.innerWidth * 0.42) {
+                camDrag.active = true;
+                camDrag.id = t.identifier;
+                camDrag.lastX = t.clientX;
+                camDrag.lastY = t.clientY;
+                break;
+            }
+        }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (e) => {
+        if (!camDrag.active) return;
+        for (const t of e.changedTouches) {
+            if (t.identifier === camDrag.id) {
+                const dx = t.clientX - camDrag.lastX;
+                const dy = t.clientY - camDrag.lastY;
+                camDrag.lastX = t.clientX;
+                camDrag.lastY = t.clientY;
+                cam.yaw -= dx * 0.0075;
+                cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * 0.0045, 0.08, 0.65);
+                break;
+            }
+        }
+    }, { passive: true });
+    const endCam = (e) => {
+        for (const t of e.changedTouches) {
+            if (t.identifier === camDrag.id) { camDrag.active = false; camDrag.id = null; }
+        }
+    };
+    canvas.addEventListener('touchend', endCam);
+    canvas.addEventListener('touchcancel', endCam);
+
+    // Tactile Action Buttons
+    const bindBtn = (id, onDown, onUp) => {
+        const el = document.getElementById(id);
+        const down = (e) => { audio.init(); e.preventDefault(); el.classList.add('pressed'); onDown(); };
+        const up = (e) => { e.preventDefault(); el.classList.remove('pressed'); if (onUp) onUp(); };
+        el.addEventListener('pointerdown', down);
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', up);
+        el.addEventListener('pointerleave', up);
+    };
+    bindBtn('btn-jump', () => { if (!keys.jump) keys.jumpPressed = true; keys.jump = true; }, () => { keys.jump = false; });
+    bindBtn('btn-roll', () => { if (!keys.roll) keys.rollPressed = true; keys.roll = true; }, () => { keys.roll = false; });
+    bindBtn('btn-interact', () => { keys.interactPressed = true; });
+}
+bindTouchControls();
+
+// ============================================================================
+// WORLD SWITCHING (Green Hill 3D Sandbox <-> SA2 3D Chao Garden)
+// ============================================================================
+async function switchWorld(targetMode) {
+    if (targetMode === currentMode) return;
+    audio.sfxPortal();
+
+    // Bank any collected rings when leaving Green Hill!
+    if (currentMode === 'greenhill' && (sessionRings > 0 || sessionTopSpeed > 0)) {
+        const toBank = sessionRings;
+        sessionRings = 0;
+        await bankRingsToServer(toBank, sessionTopSpeed);
+        if (toBank > 0) showToast(`+${toBank} Rings banked for your Chao!`);
+    }
+
+    currentMode = targetMode;
+    activeWorld = currentMode === 'greenhill' ? greenHill : chaoGarden;
+    greenHill.root.visible = currentMode === 'greenhill';
+    chaoGarden.root.visible = currentMode === 'chao';
+
+    if (currentMode === 'greenhill') {
+        scene.background = new THREE.Color(0x4CC9FF);
+        scene.fog = new THREE.FogExp2(0x7CE0FF, 0.0022);
+        player.pos.set(0, greenHill.getHeight(0, 12), 12);
+        player.yaw = Math.PI;
+        cam.yaw = Math.PI;
+        audio.startBgm('greenhill');
+    } else {
+        scene.background = new THREE.Color(0x88E5FF);
+        scene.fog = new THREE.FogExp2(0xB8F2FF, 0.0045);
+        player.pos.set(0, chaoGarden.getHeight(0, 18), 18);
+        player.yaw = Math.PI;
+        cam.yaw = Math.PI;
+        chaoGarden.syncChaoList(accountState.chao);
+        audio.startBgm('chao');
+    }
+
+    player.vel.set(0, 0, 0);
+    player.grounded = true;
+    player.rolling = false;
+    player.spindash = false;
+    player.homingActive = false;
+    player.inLoop = false;
+    portalCooldown = 2.0;
+
+    updateModeUI();
+}
+
+// ============================================================================
+// 3D HOMING ATTACK TARGET FINDER
+// ============================================================================
+function find3DHomingTarget() {
+    if (currentMode !== 'greenhill' || player.grounded || player.homingUsed || player.homingActive || player.inLoop || player.hurtTimer > 0) {
+        return null;
+    }
+    const fwdX = Math.sin(player.yaw);
+    const fwdZ = Math.cos(player.yaw);
+    let best = null;
+    let bestScore = Infinity;
+
+    for (const b of greenHill.badniks) {
+        if (!b.alive) continue;
+        const dx = b.x - player.pos.x;
+        const dy = (b.y + 1.0) - (player.pos.y + 1.0);
+        const dz = b.z - player.pos.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist > 38 || dist < 1.8) continue;
+        const horiz = Math.max(0.001, Math.hypot(dx, dz));
+        const dot = (dx / horiz) * fwdX + (dz / horiz) * fwdZ;
+        if (dot < 0.15) continue; // Roughly in front of Sonic
+        const score = dist - dot * 8;
+        if (score < bestScore) {
+            bestScore = score;
+            best = b;
+        }
+    }
+    return best;
+}
+
+// ============================================================================
+// FIXED 60HZ PHYSICS UPDATE (SONIC UTOPIA MOMENTUM!)
+// ============================================================================
+const tmpNormal = new THREE.Vector3();
+const tmpQuat = new THREE.Quaternion();
+const upVec = new THREE.Vector3(0, 1, 0);
+
+let nearestPrompt = null; // Contextual Chao Garden interaction prompt
+
+function stepPhysics(dt, time) {
+    if (portalCooldown > 0) portalCooldown -= dt;
+    if (player.loopCooldown > 0) player.loopCooldown -= dt;
+    if (player.hurtTimer > 0) player.hurtTimer -= dt;
+    if (player.invulnTimer > 0) player.invulnTimer -= dt;
+    if (player.homingGrace > 0) player.homingGrace -= dt;
+
+    // Keyboard camera orbit
+    if (keys.camLeft) cam.yaw += 2.1 * dt;
+    if (keys.camRight) cam.yaw -= 2.1 * dt;
+
+    // Combine keyboard + floating virtual thumbstick into camera-relative movement vector
+    let ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    let iy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+    if (stick.active && Math.hypot(stick.x, stick.y) > 0.12) {
+        ix = stick.x;
+        iy = stick.y;
+    }
+    const inputMag = Math.min(1, Math.hypot(ix, iy));
+
+    // Camera forward (in XZ plane) & right vectors
+    const camFwdX = -Math.sin(cam.yaw);
+    const camFwdZ = -Math.cos(cam.yaw);
+    const camRightX = Math.cos(cam.yaw);
+    const camRightZ = -Math.sin(cam.yaw);
+
+    const wishX = inputMag > 0.05 ? (camRightX * ix - camFwdX * iy) : 0;
+    const wishZ = inputMag > 0.05 ? (camRightZ * ix - camFwdZ * iy) : 0;
+    const wishLen = Math.hypot(wishX, wishZ);
+    const dirX = wishLen > 0.001 ? wishX / wishLen : 0;
+    const dirZ = wishLen > 0.001 ? wishZ / wishLen : 0;
+
+    // --- GIANT 3D LOOP-DE-LOOP TRAVERSAL (Green Hill) ---
+    if (currentMode === 'greenhill' && player.inLoop) {
+        const ld = greenHill.loopData;
+        player.loopProgress += (player.loopSpeed / ld.r) * dt;
+        if (player.loopProgress >= Math.PI * 2) {
+            player.inLoop = false;
+            player.loopCooldown = 0.8;
+            player.grounded = true;
+            player.vel.set(0, 0, -Math.max(48, player.loopSpeed));
+            player.yaw = Math.PI;
+            player.pos.y = greenHill.getHeight(player.pos.x, player.pos.z);
+        } else {
+            const t = player.loopProgress / (Math.PI * 2);
+            const a = -Math.PI * 0.5 + player.loopProgress;
+            player.pos.set(
+                (t - 0.5) * ld.lateralShift,
+                ld.cy + Math.sin(a) * (ld.r - 1.5),
+                ld.cz - Math.cos(a) * (ld.r - 1.5)
+            );
+            player.horizSpeed = player.loopSpeed;
+            player.yaw = Math.PI;
+            sonicModel.root.position.copy(player.pos);
+            sonicModel.root.rotation.set(player.loopProgress, Math.PI, 0);
+            sonicModel.shadowDisc.visible = false;
+            if (Math.random() < 0.45) spawnFx(player.pos, 0x7DD3FC, 1, 4, 0.25);
+            keys.jumpPressed = false;
+            keys.rollPressed = false;
+            keys.interactPressed = false;
+            return;
+        }
+    }
+
+    const isGarden = currentMode === 'chao';
+    const TOP_RUN = isGarden ? 22 : 58;
+    const MAX_SPEED = isGarden ? 30 : 102;
+    const ACCEL = isGarden ? 48 : 42;
+    const GRAVITY = 64;
+    const JUMP_VEL = isGarden ? 21 : 27;
+
+    if (player.grounded) {
+        player.homingActive = false;
+        player.homingTarget = null;
+        player.homingLockTarget = null;
+        player.homingUsed = false;
+        player.ballAir = false;
+
+        activeWorld.getNormal(player.pos.x, player.pos.z, tmpNormal);
+
+        // --- SPIN DASH (Hold Roll while slow + Tap Jump!) ---
+        if (!isGarden && player.spindash) {
+            player.vel.x *= 0.82;
+            player.vel.z *= 0.82;
+            if (inputMag > 0.15) {
+                player.yaw = Math.atan2(dirX, dirZ);
+            }
+            if (keys.jumpPressed) {
+                player.spindashCharge = Math.min(6, player.spindashCharge + 1.5);
+                audio.sfxSpinRev(player.spindashCharge);
+                spawnFx(player.pos, 0x7DD3FC, 5, 7, 0.28);
+            }
+            if (!keys.roll) {
+                const launch = 54 + player.spindashCharge * 7.2;
+                player.vel.x = Math.sin(player.yaw) * launch;
+                player.vel.z = Math.cos(player.yaw) * launch;
+                player.spindash = false;
+                player.rolling = true;
+                player.spindashCharge = 0;
+                audio.sfxSpinRelease();
+                spawnFx(player.pos, 0xFFFFFF, 10, 11, 0.35);
+            }
+        } else {
+            const curSpeed = Math.hypot(player.vel.x, player.vel.z);
+
+            // Enter Spin Dash or Roll
+            if (!isGarden && keys.rollPressed) {
+                if (curSpeed < 9) {
+                    player.spindash = true;
+                    player.spindashCharge = 1.5;
+                    audio.sfxSpinRev(1.5);
+                } else {
+                    player.rolling = !player.rolling;
+                }
+            }
+            if (!keys.roll && player.rolling && curSpeed < 10) {
+                player.rolling = false;
+            }
+
+            // Authentic Sonic Utopia 3D Slope Physics!
+            // Rolling downhill accelerates hugely; running downhill accelerates gently.
+            const slopeForce = player.rolling ? 58 : 26;
+            player.vel.x += tmpNormal.x * slopeForce * dt;
+            player.vel.z += tmpNormal.z * slopeForce * dt;
+
+            if (inputMag > 0.08 && !player.rolling) {
+                const targetYaw = Math.atan2(dirX, dirZ);
+                let diff = targetYaw - player.yaw;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+
+                // Responsive turning at low speed, smooth carving at blazing speed
+                const turnSpeed = Math.max(3.4, 11.5 - curSpeed * 0.09);
+                const stepYaw = THREE.MathUtils.clamp(diff, -turnSpeed * dt, turnSpeed * dt);
+                player.turnRate = stepYaw / dt;
+                player.yaw += stepYaw;
+
+                // Redirect momentum smoothly into Sonic's heading (Sonic Utopia carving feel!)
+                const alignSpeed = Math.min(MAX_SPEED, curSpeed + (curSpeed < TOP_RUN ? ACCEL * inputMag * dt : 0));
+                const blend = Math.min(1, dt * (curSpeed > 40 ? 6.5 : 11));
+                player.vel.x = THREE.MathUtils.lerp(player.vel.x, Math.sin(player.yaw) * alignSpeed, blend);
+                player.vel.z = THREE.MathUtils.lerp(player.vel.z, Math.cos(player.yaw) * alignSpeed, blend);
+            } else if (player.rolling) {
+                // Gentle steering while rolling + very low rolling friction (builds massive downhill speed!)
+                if (inputMag > 0.1) {
+                    player.vel.x += dirX * 16 * dt;
+                    player.vel.z += dirZ * 16 * dt;
+                }
+                const fric = Math.max(0, 1 - 0.24 * dt);
+                player.vel.x *= fric;
+                player.vel.z *= fric;
+                if (curSpeed > 1) player.yaw = Math.atan2(player.vel.x, player.vel.z);
+                player.turnRate *= 0.85;
+            } else {
+                // Clean natural ground deceleration
+                const drag = Math.max(0, 1 - 4.8 * dt);
+                player.vel.x *= drag;
+                player.vel.z *= drag;
+                if (Math.hypot(player.vel.x, player.vel.z) < 0.35) {
+                    player.vel.x = 0;
+                    player.vel.z = 0;
+                }
+                player.turnRate *= 0.8;
+            }
+
+            // Jump! (Preserves full horizontal momentum + slight slope launch bonus!)
+            if (keys.jumpPressed) {
+                player.grounded = false;
+                player.ballAir = true;
+                player.rolling = false;
+                player.vel.y = JUMP_VEL + Math.max(0, (tmpNormal.y < 0.92 ? 4 : 0));
+                audio.sfxJump();
+            }
+        }
+    } else {
+        // --- AIR CONTROL + 3D HOMING ATTACK / JUMP DASH ---
+        const prevTarget = player.homingLockTarget;
+        player.homingLockTarget = find3DHomingTarget();
+        if (player.homingLockTarget && player.homingLockTarget !== prevTarget) {
+            audio.sfxHomingLock();
+        }
+
+        if (!isGarden && !player.homingUsed && !player.homingActive && keys.jumpPressed) {
+            player.homingUsed = true;
+            player.ballAir = true;
+            audio.sfxHomingDash();
+            spawnFx(player.pos, 0x38BDF8, 8, 10, 0.32);
+
+            if (player.homingLockTarget) {
+                player.homingActive = true;
+                player.homingTarget = player.homingLockTarget;
+                player.homingTimer = 0.55;
+            } else {
+                // Crisp 3D Jump Dash forward in ball form!
+                const cur = Math.hypot(player.vel.x, player.vel.z);
+                const dashSpd = Math.min(MAX_SPEED, Math.max(42, cur + 12));
+                if (inputMag > 0.15) player.yaw = Math.atan2(dirX, dirZ);
+                player.vel.x = Math.sin(player.yaw) * dashSpd;
+                player.vel.z = Math.cos(player.yaw) * dashSpd;
+                player.vel.y = Math.max(player.vel.y, 4.5);
+            }
+        }
+
+        if (player.homingActive) {
+            player.homingTimer -= dt;
+            const tgt = player.homingTarget;
+            if (!tgt || !tgt.alive || player.homingTimer <= 0) {
+                player.homingActive = false;
+                player.homingTarget = null;
+                player.homingGrace = 0.15;
+            } else {
+                const dx = tgt.x - player.pos.x;
+                const dy = (tgt.y + 1.0) - (player.pos.y + 0.8);
+                const dz = tgt.z - player.pos.z;
+                const dist = Math.max(0.01, Math.hypot(dx, dy, dz));
+                const hSpd = 84;
+                player.vel.set((dx / dist) * hSpd, (dy / dist) * hSpd, (dz / dist) * hSpd);
+                player.yaw = Math.atan2(dx, dz);
+                if (Math.random() < 0.8) spawnFx(player.pos, 0x7DD3FC, 1, 3, 0.22);
+            }
+        } else {
+            // Smooth air steering without ever clamping away launch momentum!
+            if (inputMag > 0.08) {
+                const airAccel = 32 * dt;
+                player.vel.x += dirX * airAccel;
+                player.vel.z += dirZ * airAccel;
+                const sp = Math.hypot(player.vel.x, player.vel.z);
+                if (sp > 2) player.yaw = Math.atan2(player.vel.x, player.vel.z);
+            }
+            // Variable jump height when releasing Space early
+            if (!keys.jump && player.vel.y > 12) {
+                player.vel.y = 12;
+            }
+            player.vel.y -= GRAVITY * dt;
+        }
+    }
+
+    // Clamp max horizontal speed
+    const hSpd = Math.hypot(player.vel.x, player.vel.z);
+    if (hSpd > MAX_SPEED) {
+        const s = MAX_SPEED / hSpd;
+        player.vel.x *= s;
+        player.vel.z *= s;
+    }
+    player.horizSpeed = Math.hypot(player.vel.x, player.vel.z);
+    if (currentMode === 'greenhill' && player.horizSpeed > sessionTopSpeed) {
+        sessionTopSpeed = Math.floor(player.horizSpeed * 1.4); // MPH display
+    }
+
+    // Integrate 3D position
+    const prevY = player.pos.y;
+    player.pos.addScaledVector(player.vel, dt);
+
+    // Keep player inside island / garden boundary smoothly
+    const maxR = isGarden ? GARDEN_RADIUS - 7 : WORLD_RADIUS - 18;
+    const distOrigin = Math.hypot(player.pos.x, player.pos.z);
+    if (distOrigin > maxR) {
+        const nx = player.pos.x / distOrigin;
+        const nz = player.pos.z / distOrigin;
+        player.pos.x = nx * maxR;
+        player.pos.z = nz * maxR;
+        const outward = player.vel.x * nx + player.vel.z * nz;
+        if (outward > 0) {
+            player.vel.x -= nx * outward * 1.15;
+            player.vel.z -= nz * outward * 1.15;
+        }
+    }
+
+    // --- GROUND & SKY PLATFORM COLLISION ---
+    let groundY = activeWorld.getHeight(player.pos.x, player.pos.z);
+    let onPlatform = false;
+    if (currentMode === 'greenhill') {
+        for (const p of greenHill.platforms) {
+            if (Math.abs(player.pos.x - p.x) <= p.w * 0.52 && Math.abs(player.pos.z - p.z) <= p.d * 0.52) {
+                if (prevY >= p.y - 1.2 && player.vel.y <= 0 && player.pos.y <= p.y + 0.6) {
+                    groundY = Math.max(groundY, p.y);
+                    onPlatform = true;
+                }
+            }
+        }
+    }
+
+    if (player.homingActive) {
+        if (player.pos.y < groundY) player.pos.y = groundY;
+    } else if (player.grounded) {
+        const drop = player.pos.y - groundY;
+        // Launch into the air off steep crests when going fast! (Classic Sonic Utopia air time!)
+        if (drop > 1.6 && player.horizSpeed > 32) {
+            player.grounded = false;
+            player.vel.y = Math.max(player.vel.y, Math.min(18, player.horizSpeed * 0.16));
+        } else if (drop > 2.4) {
+            player.grounded = false;
+        } else {
+            player.pos.y = groundY;
+            player.vel.y = 0;
+        }
+    } else if (player.vel.y <= 0 && player.pos.y <= groundY + 0.25) {
+        player.pos.y = groundY;
+        player.vel.y = 0;
+        player.grounded = true;
+        player.ballAir = false;
+        player.homingUsed = false;
+        if (!keys.roll) player.rolling = false;
+    }
+
+    // --- GREEN HILL INTERACTIONS ---
+    if (currentMode === 'greenhill') {
+        // 1. Giant 3D Loop-de-Loop Entry!
+        const ld = greenHill.loopData;
+        if (player.grounded && player.loopCooldown <= 0 && player.horizSpeed >= 26 && player.vel.z < -18) {
+            if (Math.abs(player.pos.x - (-ld.lateralShift * 0.5)) < 7.5 && Math.abs(player.pos.z - ld.cz) < 6.5) {
+                player.inLoop = true;
+                player.loopProgress = 0;
+                player.loopSpeed = Math.max(54, player.horizSpeed);
+                player.rolling = false;
+                audio.sfxDashPad();
+            }
+        }
+
+        // 2. Speed Dash Panels
+        for (const dp of greenHill.dashPads) {
+            if (dp.cooldown <= 0 && Math.hypot(player.pos.x - dp.x, player.pos.z - dp.z) < 4.5 && Math.abs(player.pos.y - dp.y) < 3.5) {
+                dp.cooldown = 0.5;
+                const boost = Math.max(dp.power, player.horizSpeed + 12);
+                player.vel.x = dp.dirX * boost;
+                player.vel.z = dp.dirZ * boost;
+                player.yaw = Math.atan2(dp.dirX, dp.dirZ);
+                audio.sfxDashPad();
+                spawnFx(player.pos, 0xFACC15, 10, 10, 0.35);
+            }
+        }
+
+        // 3. Red & Yellow Springs
+        for (const sp of greenHill.springs) {
+            if (sp.cooldown <= 0 && Math.hypot(player.pos.x - sp.x, player.pos.z - sp.z) < 2.6 && Math.abs(player.pos.y - sp.y) < 3.0) {
+                sp.cooldown = 0.35;
+                player.grounded = false;
+                player.ballAir = player.rolling; // Classic upright spring launch unless rolling!
+                player.vel.y = sp.power;
+                player.homingUsed = false;
+                audio.sfxSpring();
+                spawnFx(player.pos, 0xEF4444, 8, 9, 0.3);
+            }
+        }
+
+        // 4. Collect 3D Golden Rings
+        for (const r of greenHill.rings) {
+            if (!r.collected && Math.hypot(player.pos.x - r.x, (player.pos.y + 1.1) - r.y, player.pos.z - r.z) < 2.5) {
+                r.collected = true;
+                r.respawnTimer = 28;
+                r.mesh.visible = false;
+                sessionRings++;
+                audio.sfxRing();
+                spawnFx(r.mesh.position, 0xFFD700, 4, 6, 0.3);
+            }
+        }
+
+        // 5. 3D Badnik Collisions (Spinball / Homing Attack pop & bounce!)
+        const isHoming = player.homingActive || player.homingGrace > 0;
+        const attacking = player.rolling || player.spindash || player.ballAir || isHoming || (!player.grounded && player.vel.y < -2);
+        for (const b of greenHill.badniks) {
+            if (!b.alive) continue;
+            const hitR = isHoming ? 3.8 : 2.6;
+            if (Math.hypot(player.pos.x - b.x, (player.pos.y + 1.0) - (b.y + 1.0), player.pos.z - b.z) < hitR) {
+                if (attacking) {
+                    b.alive = false;
+                    b.respawnTimer = 18;
+                    b.mesh.visible = false;
+                    sessionRings += 3; // Bonus rings for popping badniks!
+                    audio.sfxPop();
+                    spawnFx(b.mesh.position, 0xFFFFFF, 10, 12, 0.45);
+                    spawnFx(b.mesh.position, 0x38BDF8, 8, 10, 0.4);
+                    if (isHoming || !player.grounded) {
+                        player.homingActive = false;
+                        player.homingTarget = null;
+                        player.homingUsed = false; // Chain Homing Attacks!
+                        player.homingGrace = 0;
+                        player.grounded = false;
+                        player.ballAir = true;
+                        player.vel.y = 22;
+                        player.vel.x *= 0.45;
+                        player.vel.z *= 0.45;
+                    }
+                } else if (player.invulnTimer <= 0) {
+                    // Classic Sonic ring scatter knockback
+                    const lost = Math.min(sessionRings, 10);
+                    sessionRings -= lost;
+                    player.hurtTimer = 0.6;
+                    player.invulnTimer = 2.0;
+                    player.grounded = false;
+                    player.vel.y = 16;
+                    player.vel.x = -Math.sin(player.yaw) * 14;
+                    player.vel.z = -Math.cos(player.yaw) * 14;
+                    audio.sfxHurt();
+                    spawnFx(player.pos, 0xFFD700, 10, 14, 0.6);
+                }
+            }
+        }
+
+        // 6. Chao Garden Warp Portal
+        if (portalCooldown <= 0 && Math.hypot(player.pos.x - greenHill.portalPos.x, player.pos.z - greenHill.portalPos.z) < 3.6) {
+            switchWorld('chao');
+            return;
+        }
+    } else {
+        // --- 3D CHAO GARDEN INTERACTIONS ---
+        nearestPrompt = null;
+
+        // Check nearest Chao
+        let closestChao = null;
+        let closestDist = 4.5;
+        for (const c of chaoGarden.chaoEntities) {
+            const d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
+            if (d < closestDist) { closestDist = d; closestChao = c; }
+        }
+
+        // Check Black Market Kiosk
+        const shopDist = Math.hypot(player.pos.x - chaoGarden.shopPos.x, player.pos.z - chaoGarden.shopPos.z);
+
+        // Check Fruit Palm Trees
+        let nearTree = null;
+        for (const ft of chaoGarden.fruitTrees) {
+            if (ft.hasFruit && Math.hypot(player.pos.x - ft.x, player.pos.z - ft.z) < 4.2) {
+                nearTree = ft;
+                break;
+            }
+        }
+
+        if (closestChao) {
+            nearestPrompt = {
+                type: closestChao.data.stage === 'egg' ? 'hatch' : 'pet',
+                chao: closestChao.data,
+                label: closestChao.data.stage === 'egg' ? `HATCH ${closestChao.data.name.toUpperCase()}` : `PET ${closestChao.data.name.toUpperCase()}`
+            };
+        } else if (shopDist < 5.5) {
+            nearestPrompt = { type: 'shop', label: 'OPEN BLACK MARKET' };
+        } else if (nearTree) {
+            nearestPrompt = { type: 'tree', tree: nearTree, label: 'SHAKE FRUIT TREE' };
+        }
+
+        if (keys.interactPressed && nearestPrompt) {
+            if (nearestPrompt.type === 'hatch') {
+                audio.sfxChaoHappy();
+                chaoGarden.celebrateChao(nearestPrompt.chao.id);
+                sendChaoAction({ action: 'hatch', chaoId: nearestPrompt.chao.id });
+                showToast(`${nearestPrompt.chao.name} hatched!`);
+            } else if (nearestPrompt.type === 'pet') {
+                audio.sfxChaoHappy();
+                chaoGarden.celebrateChao(nearestPrompt.chao.id);
+                sendChaoAction({ action: 'pet', chaoId: nearestPrompt.chao.id });
+                showToast(`Petted ${nearestPrompt.chao.name}! ♥`);
+            } else if (nearestPrompt.type === 'shop') {
+                openChaoModal('shop');
+            } else if (nearestPrompt.type === 'tree') {
+                nearestPrompt.tree.hasFruit = false;
+                nearestPrompt.tree.cooldown = 18;
+                nearestPrompt.tree.fruitGroup.visible = false;
+                audio.sfxRing();
+                sendChaoAction({ action: 'harvest' });
+                showToast('Harvested +1 Garden Fruit!');
+            }
+        }
+
+        // Return to Green Hill Portal
+        if (portalCooldown <= 0 && Math.hypot(player.pos.x - chaoGarden.portalPos.x, player.pos.z - chaoGarden.portalPos.z) < 3.4) {
+            switchWorld('greenhill');
+            return;
+        }
+    }
+
+    // --- UPDATE 3D SONIC TRANSFORM & SHADOW ---
+    sonicModel.root.position.copy(player.pos);
+    if (player.grounded && !onPlatform) {
+        activeWorld.getNormal(player.pos.x, player.pos.z, tmpNormal);
+        tmpQuat.setFromUnitVectors(upVec, tmpNormal);
+        const yawQuat = new THREE.Quaternion().setFromAxisAngle(upVec, player.yaw);
+        sonicModel.root.quaternion.slerp(tmpQuat.multiply(yawQuat), Math.min(1, dt * 14));
+    } else {
+        const yawQuat = new THREE.Quaternion().setFromAxisAngle(upVec, player.yaw);
+        sonicModel.root.quaternion.slerp(yawQuat, Math.min(1, dt * 12));
+    }
+    sonicModel.root.visible = !(player.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0);
+    sonicModel.animate(dt, player, time);
+
+    // Contact shadow right on the terrain below Sonic
+    sonicModel.shadowDisc.visible = true;
+    sonicModel.shadowDisc.position.set(player.pos.x, groundY + 0.08, player.pos.z);
+    const airH = Math.max(0, player.pos.y - groundY);
+    sonicModel.shadowDisc.scale.setScalar(Math.max(0.35, 1.0 - airH * 0.025));
+
+    // High-speed dust/cyan trail particles
+    if (currentMode === 'greenhill' && player.grounded && player.horizSpeed > 44 && Math.random() < 0.45) {
+        spawnFx(player.pos, player.rolling ? 0x38BDF8 : 0xFEF08A, 1, 3, 0.25);
+    }
+
+    keys.jumpPressed = false;
+    keys.rollPressed = false;
+    keys.interactPressed = false;
+}
+
+// ============================================================================
+// DYNAMIC SONIC UTOPIA CAMERA + 3D HOMING RETICLE PROJECTION
+// ============================================================================
+const reticleEl = document.getElementById('homing-reticle');
+const tmpProj = new THREE.Vector3();
+
+function updateCamera(dt) {
+    // Gently auto-align camera behind Sonic when running without manual drag
+    if (!camDrag.active && player.horizSpeed > 6 && !player.inLoop) {
+        const desiredYaw = player.yaw + Math.PI;
+        let diff = desiredYaw - cam.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        cam.yaw += diff * Math.min(1, dt * 2.1);
+    }
+
+    // Dynamic FOV widens at blazing speed (classic Sonic Utopia speed sensation!)
+    const targetFov = currentMode === 'greenhill'
+        ? THREE.MathUtils.clamp(62 + (player.horizSpeed - 25) * 0.34, 62, 86)
+        : 60;
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 6));
+    camera.updateProjectionMatrix();
+
+    const dist = currentMode === 'chao' ? 10.5 : (11.5 + Math.min(4.5, player.horizSpeed * 0.055));
+    const camX = player.pos.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * dist;
+    const camZ = player.pos.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * dist;
+    const rawCamY = player.pos.y + 3.2 + Math.sin(cam.pitch) * dist;
+    const minCamY = activeWorld.getHeight(camX, camZ) + 2.0;
+
+    cam.currentPos.lerp(new THREE.Vector3(camX, Math.max(rawCamY, minCamY), camZ), Math.min(1, dt * 9));
+    cam.lookTarget.lerp(new THREE.Vector3(player.pos.x, player.pos.y + 1.8, player.pos.z), Math.min(1, dt * 12));
+
+    camera.position.copy(cam.currentPos);
+    camera.lookAt(cam.lookTarget);
+
+    // Project 3D Homing Attack lock-on target onto screen HUD
+    const tgt = player.homingActive ? player.homingTarget : player.homingLockTarget;
+    if (currentMode === 'greenhill' && tgt && tgt.alive) {
+        tmpProj.set(tgt.x, tgt.y + 1.0, tgt.z).project(camera);
+        if (tmpProj.z < 1) {
+            const sx = (tmpProj.x * 0.5 + 0.5) * window.innerWidth;
+            const sy = (-tmpProj.y * 0.5 + 0.5) * window.innerHeight;
+            reticleEl.style.left = `${sx}px`;
+            reticleEl.style.top = `${sy}px`;
+            reticleEl.classList.add('visible');
+            reticleEl.classList.toggle('locked', player.homingActive);
+        } else {
+            reticleEl.classList.remove('visible');
+        }
+    } else {
+        reticleEl.classList.remove('visible');
+    }
+}
+
+// ============================================================================
+// HUD, TOASTS & CHAO CARE / BLACK MARKET MODAL
+// ============================================================================
+const hudRings = document.getElementById('hud-rings');
+const hudBank = document.getElementById('hud-bank');
+const hudSpeed = document.getElementById('hud-speed');
+const hudSpeedFill = document.getElementById('hud-speed-fill');
+const hudZone = document.getElementById('hud-zone');
+const btnSwitchWorld = document.getElementById('btn-switch-world');
+const btnOpenChao = document.getElementById('btn-open-chao');
+const btnInteract = document.getElementById('btn-interact');
+const promptPill = document.getElementById('prompt-pill');
+const toastEl = document.getElementById('toast');
+
+let toastTimer = null;
+function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+}
+
+function updateAccountHud() {
+    hudBank.textContent = accountState.user.rings ?? 0;
+}
+
+function updateModeUI() {
+    const isGarden = currentMode === 'chao';
+    hudZone.textContent = isGarden ? 'CHAO GARDEN' : 'GREEN HILL';
+    btnSwitchWorld.textContent = isGarden ? 'GREEN HILL' : 'CHAO GARDEN';
+    btnOpenChao.style.display = isGarden ? 'inline-flex' : 'none';
+    document.getElementById('btn-roll').style.display = isGarden ? 'none' : 'flex';
+    btnInteract.style.display = isGarden ? 'flex' : 'none';
+    document.getElementById('speed-pill').style.display = isGarden ? 'none' : 'flex';
+    document.getElementById('rings-pill').style.display = isGarden ? 'none' : 'flex';
+}
+
+let modalTab = 'chao';
+const chaoModal = document.getElementById('chao-modal');
+
+function openChaoModal(tab = 'chao') {
+    modalTab = tab;
+    chaoModal.classList.add('open');
+    renderChaoModal();
+}
+
+function closeChaoModal() {
+    chaoModal.classList.remove('open');
+}
+
+function renderChaoModal() {
+    if (!chaoModal.classList.contains('open')) return;
+    document.getElementById('modal-rings').textContent = accountState.user.rings ?? 0;
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === modalTab));
+
+    const body = document.getElementById('modal-body');
+    const cat = accountState.catalog;
+    const inv = accountState.inventory || {};
+
+    if (modalTab === 'chao') {
+        const ownedFruits = (cat?.fruits || []).filter((f) => (inv[f.id] || 0) > 0);
+        const ownedHats = (cat?.hats || []).filter((h) => (inv[h.id] || 0) > 0);
+
+        body.innerHTML = accountState.chao.map((c) => {
+            const alignLabel = c.alignment >= 25 ? 'Hero' : c.alignment <= -25 ? 'Dark' : 'Neutral';
+            const fruitBtns = c.stage === 'egg'
+                ? `<button class="mini-btn primary" data-act="hatch" data-id="${c.id}">Hatch Egg</button>`
+                : `
+                    <button class="mini-btn pink" data-act="pet" data-id="${c.id}">Pet ♥</button>
+                    ${ownedFruits.map((f) => `<button class="mini-btn" data-act="feed" data-id="${c.id}" data-item="${f.id}">${f.name} (${inv[f.id]})</button>`).join('')}
+                    ${ownedHats.map((h) => `<button class="mini-btn" data-act="equip_hat" data-id="${c.id}" data-hat="${c.hat === h.id ? '' : h.id}">${c.hat === h.id ? 'Remove' : 'Wear'} ${h.name}</button>`).join('')}
+                `;
+            return `
+                <div class="chao-card">
+                    <div class="chao-head">
+                        <div><strong>${c.name}</strong> <span class="badge">${c.stage.toUpperCase()} · ${alignLabel}</span></div>
+                        <div class="chao-mood">♥ ${c.happiness}% · 🍎 ${c.hunger}%</div>
+                    </div>
+                    <div class="stat-grid">
+                        <span>SWIM <b>${c.swim}</b></span>
+                        <span>FLY <b>${c.fly}</b></span>
+                        <span>RUN <b>${c.run}</b></span>
+                        <span>PWR <b>${c.power}</b></span>
+                        <span>STA <b>${c.stamina}</b></span>
+                    </div>
+                    <div class="btn-row">${fruitBtns}</div>
+                </div>
+            `;
+        }).join('');
+    } else if (cat) {
+        const section = (title, items) => `
+            <div class="shop-sec">
+                <div class="shop-sec-title">${title}</div>
+                <div class="shop-grid">
+                    ${items.map((it) => `
+                        <div class="shop-item">
+                            <div class="shop-item-name">${it.name}</div>
+                            <div class="shop-item-desc">${it.desc}</div>
+                            <button class="mini-btn primary" data-act="buy" data-item="${it.id}">Buy · ${it.price} Rings</button>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+        body.innerHTML = section('Chao Eggs', cat.eggs) + section('Stat & Alignment Fruits', cat.fruits) + section('3D Chao Hats', cat.hats);
+    }
+
+    body.querySelectorAll('button[data-act]').forEach((btn) => {
+        btn.onclick = async () => {
+            const act = btn.dataset.act;
+            if (act === 'pet' || act === 'hatch') {
+                audio.sfxChaoHappy();
+                chaoGarden.celebrateChao(btn.dataset.id);
+                await sendChaoAction({ action: act, chaoId: btn.dataset.id });
+            } else if (act === 'feed') {
+                audio.sfxChaoEat();
+                chaoGarden.celebrateChao(btn.dataset.id);
+                await sendChaoAction({ action: 'feed', chaoId: btn.dataset.id, itemId: btn.dataset.item });
+            } else if (act === 'buy') {
+                const ok = await sendChaoAction({ action: 'buy', itemId: btn.dataset.item });
+                if (ok) { audio.sfxRing(); showToast('Purchased!'); }
+            } else if (act === 'equip_hat') {
+                audio.sfxChaoHappy();
+                await sendChaoAction({ action: 'equip_hat', chaoId: btn.dataset.id, hatId: btn.dataset.hat || null });
+            }
+        };
+    });
+}
+
+btnSwitchWorld.addEventListener('click', () => { audio.init(); switchWorld(currentMode === 'greenhill' ? 'chao' : 'greenhill'); });
+btnOpenChao.addEventListener('click', () => { audio.init(); openChaoModal('chao'); });
+document.getElementById('btn-close-modal').addEventListener('click', closeChaoModal);
+document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => { modalTab = b.dataset.tab; renderChaoModal(); }));
+document.getElementById('btn-mute').addEventListener('click', (e) => {
+    const muted = audio.toggleMute();
+    e.currentTarget.textContent = muted ? '🔇' : '🔊';
+});
+document.getElementById('btn-start').addEventListener('click', () => {
+    audio.init();
+    document.getElementById('title-overlay').classList.add('hidden');
+    audio.startBgm('greenhill');
+});
+
+// ============================================================================
+// RESIZE & 60HZ FIXED-TIMESTEP MAIN LOOP
+// ============================================================================
+function onResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+const FIXED_DT = 1 / 60;
+let accumulator = 0;
+let lastTime = 0;
+let totalTime = 0;
+
+function animate(now) {
+    requestAnimationFrame(animate);
+    if (!lastTime) lastTime = now;
+    const frameDt = Math.min(0.1, (now - lastTime) / 1000);
+    lastTime = now;
+    accumulator += frameDt;
+
+    const modalOpen = chaoModal.classList.contains('open');
+    while (accumulator >= FIXED_DT) {
+        totalTime += FIXED_DT;
+        activeWorld.update(FIXED_DT, totalTime);
+        if (!modalOpen) stepPhysics(FIXED_DT, totalTime);
+
+        // Update 3D FX particles
+        for (let i = fxParticles.length - 1; i >= 0; i--) {
+            const p = fxParticles[i];
+            p.life -= FIXED_DT;
+            p.vel.y -= 24 * FIXED_DT;
+            p.mesh.position.addScaledVector(p.vel, FIXED_DT);
+            const t = Math.max(0.01, p.life / p.maxLife);
+            p.mesh.scale.setScalar(t);
+            p.mesh.material.opacity = t;
+            if (p.life <= 0) {
+                scene.remove(p.mesh);
+                fxParticles.splice(i, 1);
+            }
+        }
+        accumulator -= FIXED_DT;
+    }
+
+    updateCamera(frameDt);
+
+    // Live HUD updates
+    hudRings.textContent = sessionRings;
+    const mph = Math.round(player.horizSpeed * 1.4);
+    hudSpeed.textContent = `${mph} MPH`;
+    hudSpeedFill.style.width = `${Math.min(100, (player.horizSpeed / 95) * 100)}%`;
+
+    if (currentMode === 'chao' && nearestPrompt) {
+        promptPill.textContent = nearestPrompt.label;
+        promptPill.classList.add('show');
+    } else {
+        promptPill.classList.remove('show');
+    }
+
+    renderer.render(scene, camera);
+}
+
+updateModeUI();
+fetchAccountState();
+requestAnimationFrame(animate);

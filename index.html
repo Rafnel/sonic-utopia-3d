@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Sonic Utopia 3D — Green Hill Sandbox &amp; Chao Garden</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Chakra+Petch:ital,wght@0,700;1,700&display=swap" rel="stylesheet" />
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js"
+        }
+    }
+    </script>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background: #1e90ff;
+            font-family: 'Fredoka', system-ui, sans-serif;
+            touch-action: none;
+        }
+        #game-canvas {
+            position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+        }
+
+        /* --- TOP HUD BAR (Responsive for Desktop, Landscape Phone & Portrait Phone) --- */
+        .hud-top {
+            position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
+            display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+            pointer-events: none; z-index: 20;
+        }
+        .hud-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: auto; }
+        .hud-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 6px 12px; border-radius: 999px;
+            background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            color: #fff; font-weight: 700; font-size: 13px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+        }
+        .hud-pill .ring-dot {
+            width: 14px; height: 14px; border-radius: 50%;
+            border: 3px solid #FACC15; box-shadow: 0 0 8px #FACC15;
+        }
+        .hud-pill .val { font-family: 'Chakra Petch', monospace; font-size: 15px; color: #FDE047; }
+        .speed-bar {
+            width: 64px; height: 7px; border-radius: 999px; background: rgba(255,255,255,0.2); overflow: hidden;
+        }
+        #hud-speed-fill {
+            height: 100%; width: 0%;
+            background: linear-gradient(90deg, #38BDF8, #FACC15, #FB7185);
+            transition: width 60ms linear;
+        }
+        .hud-btn {
+            cursor: pointer; border: 2px solid rgba(255,255,255,0.35);
+            background: linear-gradient(180deg, #2563EB, #1D4ED8);
+            color: #fff; font-family: inherit; font-weight: 700; font-size: 12px;
+            padding: 7px 13px; border-radius: 999px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            display: inline-flex; align-items: center; gap: 5px;
+        }
+        .hud-btn.green { background: linear-gradient(180deg, #22C55E, #15803D); }
+        .hud-btn.ghost { background: rgba(15,23,42,0.72); padding: 7px 10px; }
+        .hud-btn:active { transform: scale(0.95); }
+
+        /* --- 3D HOMING ATTACK LOCK-ON RETICLE --- */
+        #homing-reticle {
+            position: fixed; width: 46px; height: 46px; pointer-events: none; z-index: 15;
+            transform: translate(-50%, -50%) scale(0.8); opacity: 0;
+            transition: opacity 80ms ease;
+        }
+        #homing-reticle.visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+        #homing-reticle::before {
+            content: ''; position: absolute; inset: 0; border-radius: 50%;
+            border: 3px solid #22D3EE; box-shadow: 0 0 12px #22D3EE;
+            animation: spinReticle 1.2s linear infinite;
+        }
+        #homing-reticle.locked::before { border-color: #EF4444; box-shadow: 0 0 14px #EF4444; }
+        #homing-reticle::after {
+            content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+            background: #FACC15; border-radius: 50%; transform: translate(-50%, -50%);
+        }
+        @keyframes spinReticle { to { transform: rotate(360deg); } }
+
+        /* --- CONTEXT PROMPT & TOAST --- */
+        #prompt-pill {
+            position: fixed; left: 50%; bottom: 108px; transform: translateX(-50%) translateY(12px);
+            background: rgba(15, 23, 42, 0.85); color: #FEF08A; border: 2px solid #FACC15;
+            padding: 8px 18px; border-radius: 999px; font-weight: 700; font-size: 13px;
+            opacity: 0; pointer-events: none; transition: all 140ms ease; z-index: 25;
+        }
+        #prompt-pill.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        #toast {
+            position: fixed; left: 50%; top: 68px; transform: translateX(-50%) translateY(-10px);
+            background: rgba(15, 23, 42, 0.9); color: #fff; border: 2px solid #38BDF8;
+            padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 13px;
+            opacity: 0; pointer-events: none; transition: all 180ms ease; z-index: 50;
+        }
+        #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        /* --- DESKTOP CONTROLS HINT --- */
+        .desktop-hint {
+            position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(6px);
+            color: rgba(255,255,255,0.9); font-size: 12px; padding: 6px 14px;
+            border-radius: 999px; pointer-events: none; z-index: 18; white-space: nowrap;
+        }
+        .desktop-hint kbd {
+            background: rgba(255,255,255,0.18); padding: 1px 6px; border-radius: 4px;
+            font-family: 'Chakra Petch', monospace; color: #FDE047; margin: 0 2px;
+        }
+
+        /* --- MOBILE FLOATING THUMBSTICK & TACTILE ACTION BUTTONS --- */
+        #stick-zone {
+            position: fixed; left: 0; bottom: 0; width: 45%; height: 55%; z-index: 22;
+        }
+        #stick-base {
+            position: fixed; width: 108px; height: 108px; border-radius: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.14); border: 2px solid rgba(255,255,255,0.38);
+            pointer-events: none; opacity: 0; transition: opacity 120ms ease;
+        }
+        #stick-base.active { opacity: 1; }
+        #stick-knob {
+            position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%;
+            transform: translate(-50%, -50%);
+            background: radial-gradient(circle at 35% 30%, #7DD3FC, #2563EB);
+            border: 2px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+        }
+        .mobile-actions {
+            position: fixed; right: max(16px, env(safe-area-inset-right));
+            bottom: max(18px, env(safe-area-inset-bottom));
+            display: flex; align-items: flex-end; gap: 12px; z-index: 24;
+        }
+        .act-btn {
+            width: 72px; height: 72px; border-radius: 50%;
+            border: 3px solid rgba(255,255,255,0.75);
+            color: #fff; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px;
+            display: flex; align-items: center; justify-content: center; text-align: center;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.38); cursor: pointer;
+        }
+        .act-btn.jump { background: radial-gradient(circle at 30% 25%, #60A5FA, #1D4ED8); width: 78px; height: 78px; }
+        .act-btn.roll { background: radial-gradient(circle at 30% 25%, #FBBF24, #D97706); width: 64px; height: 64px; }
+        .act-btn.interact { background: radial-gradient(circle at 30% 25%, #F472B6, #DB2777); width: 68px; height: 68px; display: none; }
+        .act-btn.pressed { transform: scale(0.9); filter: brightness(1.15); }
+
+        @media (pointer: fine) {
+            #stick-zone, .mobile-actions { display: none !important; }
+        }
+        @media (pointer: coarse) {
+            .desktop-hint { display: none !important; }
+        }
+        @media (max-width: 640px) {
+            .hud-pill { padding: 5px 9px; font-size: 11px; }
+            .hud-pill .val { font-size: 13px; }
+            .hud-btn { padding: 6px 10px; font-size: 11px; }
+            .speed-bar { width: 42px; }
+        }
+
+        /* --- TITLE OVERLAY --- */
+        #title-overlay {
+            position: fixed; inset: 0; z-index: 40;
+            background: radial-gradient(circle at 50% 40%, rgba(14, 165, 233, 0.35), rgba(15, 23, 42, 0.82));
+            backdrop-filter: blur(6px);
+            display: flex; align-items: center; justify-content: center; padding: 18px;
+            transition: opacity 260ms ease;
+        }
+        #title-overlay.hidden { opacity: 0; pointer-events: none; }
+        .title-card {
+            max-width: 460px; width: 100%; text-align: center;
+            background: rgba(15, 23, 42, 0.86); border: 3px solid #38BDF8;
+            border-radius: 24px; padding: 26px 22px; color: #fff;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        }
+        .title-card h1 {
+            margin: 0 0 6px; font-family: 'Chakra Petch', sans-serif; font-style: italic;
+            font-size: clamp(26px, 6vw, 38px); letter-spacing: 1px;
+            background: linear-gradient(180deg, #FEF08A, #38BDF8);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .title-card p { margin: 0 0 18px; color: #CBD5E1; font-size: 14px; line-height: 1.45; }
+        .start-btn {
+            cursor: pointer; border: none; border-radius: 999px;
+            padding: 13px 34px; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 18px;
+            color: #0F172A; background: linear-gradient(180deg, #FDE047, #F59E0B);
+            box-shadow: 0 8px 24px rgba(245, 158, 11, 0.45);
+        }
+        .start-btn:active { transform: scale(0.96); }
+
+        /* --- CHAO CARE & BLACK MARKET MODAL --- */
+        #chao-modal {
+            position: fixed; inset: 0; z-index: 45;
+            background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(6px);
+            display: none; align-items: center; justify-content: center; padding: 12px;
+        }
+        #chao-modal.open { display: flex; }
+        .modal-panel {
+            width: min(560px, 100%); max-height: 86vh; display: flex; flex-direction: column;
+            background: #0F172A; border: 2px solid #38BDF8; border-radius: 20px; color: #fff;
+            overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+        }
+        .modal-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 12px 16px; background: rgba(30, 41, 59, 0.9); border-bottom: 1px solid rgba(255,255,255,0.12);
+        }
+        .tabs { display: flex; gap: 8px; }
+        .tab-btn {
+            cursor: pointer; border: none; padding: 6px 14px; border-radius: 999px;
+            background: rgba(255,255,255,0.1); color: #CBD5E1; font-weight: 700; font-family: inherit;
+        }
+        .tab-btn.active { background: #38BDF8; color: #0F172A; }
+        #modal-body { padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .chao-card {
+            background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 14px; padding: 12px;
+        }
+        .chao-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .badge { font-size: 11px; background: rgba(56,189,248,0.22); color: #7DD3FC; padding: 2px 8px; border-radius: 999px; }
+        .stat-grid { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #CBD5E1; margin-bottom: 10px; }
+        .stat-grid b { color: #FDE047; }
+        .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+        .mini-btn {
+            cursor: pointer; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px;
+            background: rgba(255,255,255,0.1); color: #fff; font-family: inherit; font-weight: 700;
+            font-size: 12px; padding: 6px 10px;
+        }
+        .mini-btn.primary { background: #2563EB; border-color: #60A5FA; }
+        .mini-btn.pink { background: #DB2777; border-color: #F472B6; }
+        .shop-sec-title { font-size: 13px; color: #7DD3FC; font-weight: 700; margin-bottom: 6px; }
+        .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+        .shop-item {
+            background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 12px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+        }
+        .shop-item-name { font-weight: 700; font-size: 13px; }
+        .shop-item-desc { font-size: 11px; color: #94A3B8; }
+    </style>
+</head>
+<body>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top Responsive HUD -->
+    <div class="hud-top">
+        <div class="hud-group">
+            <div class="hud-pill"><span id="hud-zone">GREEN HILL</span></div>
+            <div class="hud-pill" id="rings-pill"><span class="ring-dot"></span><span class="val" id="hud-rings">0</span></div>
+            <div class="hud-pill">BANK <span class="val" id="hud-bank">30</span></div>
+            <div class="hud-pill" id="speed-pill">
+                <span class="val" id="hud-speed">0 MPH</span>
+                <div class="speed-bar"><div id="hud-speed-fill"></div></div>
+            </div>
+        </div>
+        <div class="hud-group">
+            <button class="hud-btn green" id="btn-open-chao" style="display:none;">CHAO &amp; SHOP</button>
+            <button class="hud-btn" id="btn-switch-world">CHAO GARDEN</button>
+            <button class="hud-btn ghost" id="btn-mute" aria-label="Toggle Sound">🔊</button>
+        </div>
+    </div>
+
+    <div id="homing-reticle"></div>
+    <div id="prompt-pill">PET CHEESE</div>
+    <div id="toast"></div>
+
+    <div class="desktop-hint">
+        <kbd>WASD</kbd>/<kbd>ARROWS</kbd> Run &nbsp;·&nbsp;
+        <kbd>SPACE</kbd> Jump &amp; Homing Attack &nbsp;·&nbsp;
+        <kbd>SHIFT</kbd> Roll / Spin Dash &nbsp;·&nbsp;
+        <kbd>DRAG</kbd> Camera &nbsp;·&nbsp;
+        <kbd>E</kbd>/<kbd>P</kbd> Pet Chao
+    </div>
+
+    <!-- Mobile Touch Controls (Floating Thumbstick + Tactile Buttons) -->
+    <div id="stick-zone"></div>
+    <div id="stick-base"><div id="stick-knob"></div></div>
+    <div class="mobile-actions">
+        <button class="act-btn roll" id="btn-roll">ROLL<br>SPIN</button>
+        <button class="act-btn interact" id="btn-interact">PET /<br>USE</button>
+        <button class="act-btn jump" id="btn-jump">JUMP</button>
+    </div>
+
+    <!-- Welcoming Title Overlay -->
+    <div id="title-overlay">
+        <div class="title-card">
+            <h1>SONIC UTOPIA 3D</h1>
+            <p>
+                Roam a wide-open 3D <b>Green Hill Zone</b> sandbox with true slope momentum, Spin Dash, a giant 3D Loop-de-Loop, and Homing Attack — then bank your Rings in the <b>SA2 3D Chao Garden</b>!
+            </p>
+            <button class="start-btn" id="btn-start">PLAY SANDBOX</button>
+        </div>
+    </div>
+
+    <!-- Chao Care & Black Market Modal -->
+    <div id="chao-modal">
+        <div class="modal-panel">
+            <div class="modal-header">
+                <div class="tabs">
+                    <button class="tab-btn active" data-tab="chao">My Chao</button>
+                    <button class="tab-btn" data-tab="shop">Black Market</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                    <span style="font-size:13px;color:#FDE047;font-weight:700;">Rings: <span id="modal-rings">0</span></span>
+                    <button class="mini-btn" id="btn-close-modal">✕</button>
+                </div>
+            </div>
+            <div id="modal-body"></div>
+        </div>
+    </div>
+
+    <script type="module" src="./js/main.js"></script>
+</body>
+</html>
