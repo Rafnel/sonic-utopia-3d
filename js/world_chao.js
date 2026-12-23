@@ -263,86 +263,107 @@ export function buildChaoGardenWorld(scene, textures) {
     terrain.receiveShadow = true;
     root.add(terrain);
 
-    // 2. Sparkling Turquoise SA2 Chao Swimming Pond!
+    // 2. Sparkling Turquoise SA2 Chao Swimming Pond (reaches right under the waterfall!)
     const pondWater = new THREE.Mesh(
-        new THREE.CircleGeometry(13.5, 32),
+        new THREE.CircleGeometry(15.5, 36),
         new THREE.MeshStandardMaterial({
             map: textures.water,
             color: 0x38BDF8,
             transparent: true,
-            opacity: 0.82,
-            roughness: 0.15,
-            metalness: 0.1
+            opacity: 0.84,
+            roughness: 0.14,
+            metalness: 0.12
         })
     );
     pondWater.rotation.x = -Math.PI / 2;
-    pondWater.position.set(0, 0.55, -6);
+    pondWater.position.set(0, 0.65, -7.5);
     root.add(pondWater);
 
-    // 3. Cascading Cliff Waterfall into the Pond (North Side!)
-    const cliffMat = new THREE.MeshStandardMaterial({ color: 0x9C6B49, roughness: 0.85 });
-    const wfCliff = new THREE.Mesh(new THREE.BoxGeometry(14, 14, 7), cliffMat);
-    wfCliff.position.set(0, 6.5, -22);
-    wfCliff.castShadow = true;
-    root.add(wfCliff);
-
-    const wfCap = new THREE.Mesh(new THREE.BoxGeometry(15, 1.4, 8), new THREE.MeshStandardMaterial({ color: 0x4ADE80 }));
-    wfCap.position.set(0, 13.8, -22);
-    root.add(wfCap);
+    // 3. Cascading Rocky Cliff Waterfall pouring DIRECTLY into the pond!
+    const cliffMat = new THREE.MeshStandardMaterial({ color: 0x9C6B49, roughness: 0.86 });
+    const rockCluster = new THREE.Group();
+    const mainCliff = new THREE.Mesh(new THREE.DodecahedronGeometry(9.5, 1), cliffMat);
+    mainCliff.scale.set(1.25, 1.35, 0.65);
+    mainCliff.position.set(0, 6.2, -23.5);
+    const sideRockL = new THREE.Mesh(new THREE.DodecahedronGeometry(5.5, 1), cliffMat);
+    sideRockL.position.set(-7.5, 3.6, -21.5);
+    const sideRockR = new THREE.Mesh(new THREE.DodecahedronGeometry(5.5, 1), cliffMat);
+    sideRockR.position.set(7.5, 3.6, -21.5);
+    const mossCap = new THREE.Mesh(
+        new THREE.SphereGeometry(8.5, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        new THREE.MeshStandardMaterial({ color: 0x4ADE80, roughness: 0.7 })
+    );
+    mossCap.scale.set(1.3, 0.55, 0.72);
+    mossCap.position.set(0, 12.2, -23.2);
+    rockCluster.add(mainCliff, sideRockL, sideRockR, mossCap);
+    root.add(rockCluster);
 
     const wfTex = textures.water.clone();
     wfTex.needsUpdate = true;
-    wfTex.repeat.set(1, 2);
+    wfTex.repeat.set(1, 2.2);
     const waterfall = new THREE.Mesh(
-        new THREE.PlaneGeometry(5.6, 13.5),
-        new THREE.MeshBasicMaterial({ map: wfTex, color: 0xBAE6FD, transparent: true, opacity: 0.88 })
+        new THREE.PlaneGeometry(5.8, 12.8),
+        new THREE.MeshBasicMaterial({ map: wfTex, color: 0xE0F7FF, transparent: true, opacity: 0.9 })
     );
-    waterfall.position.set(0, 6.8, -18.3);
+    waterfall.position.set(0, 6.9, -19.2);
     root.add(waterfall);
 
     const splashRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.5, 3.6, 20),
-        new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+        new THREE.RingGeometry(1.4, 4.2, 22),
+        new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
     );
     splashRing.rotation.x = -Math.PI / 2;
-    splashRing.position.set(0, 0.62, -16.8);
+    splashRing.position.set(0, 0.72, -18.4);
     root.add(splashRing);
 
-    // 4. Interactive Fruit-Bearing Chao Palm Trees (Walk near & harvest free fruit!)
+    // 4. Interactive Fruit-Bearing SA2 Tropical Chao Palm Trees!
     const fruitTrees = [
         { x: -19, z: -2, hasFruit: true, cooldown: 0 },
         { x: 18,  z: -8, hasFruit: true, cooldown: 0 },
         { x: -16, z: 16, hasFruit: true, cooldown: 0 }
     ];
+    const frondMat = new THREE.MeshStandardMaterial({ color: 0x22C55E, roughness: 0.58, side: THREE.DoubleSide });
     for (const ft of fruitTrees) {
         const ty = getChaoGardenHeight(ft.x, ft.z);
         const tg = new THREE.Group();
         tg.position.set(ft.x, ty, ft.z);
 
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.65, 0.95, 7.5, 8),
-            new THREE.MeshStandardMaterial({ map: textures.palmBark, roughness: 0.85 })
-        );
-        trunk.position.y = 3.75;
-        trunk.castShadow = true;
-        tg.add(trunk);
-
-        const canopy = new THREE.Mesh(
-            new THREE.SphereGeometry(3.6, 12, 10),
-            new THREE.MeshStandardMaterial({ color: 0x22C55E, roughness: 0.65 })
-        );
-        canopy.scale.set(1.2, 0.72, 1.2);
-        canopy.position.y = 7.8;
-        canopy.castShadow = true;
-        tg.add(canopy);
+        // Gently curved segmented palm trunk
+        let cy = 0, cx = 0;
+        for (let s = 0; s < 5; s++) {
+            const seg = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.58 - s * 0.05, 0.68 - s * 0.05, 1.75, 8),
+                new THREE.MeshStandardMaterial({ map: textures.palmBark, roughness: 0.85 })
+            );
+            seg.position.set(cx, cy + 0.85, 0);
+            seg.rotation.z = -0.05 * s;
+            seg.castShadow = true;
+            tg.add(seg);
+            cy += 1.62;
+            cx += 0.1 * s;
+        }
+        // Lush arched SA2 palm crown
+        const crown = new THREE.Group();
+        crown.position.set(cx, cy, 0);
+        for (let i = 0; i < 7; i++) {
+            const frond = new THREE.Group();
+            frond.rotation.y = (i / 7) * Math.PI * 2;
+            const leaf = new THREE.Mesh(new THREE.ConeGeometry(1.05, 4.4, 4), frondMat);
+            leaf.rotation.z = -Math.PI * 0.42;
+            leaf.position.set(1.9, 0.25, 0);
+            leaf.scale.set(1, 1, 0.24);
+            frond.add(leaf);
+            crown.add(frond);
+        }
+        tg.add(crown);
 
         // Glowing hanging Chao Fruits!
         const fruitGroup = new THREE.Group();
-        const fMat = new THREE.MeshStandardMaterial({ color: 0xFB7185, emissive: 0x881337, roughness: 0.25 });
+        const fMat = new THREE.MeshStandardMaterial({ color: 0xFB7185, emissive: 0x881337, roughness: 0.22 });
         for (let i = 0; i < 3; i++) {
             const a = (i / 3) * Math.PI * 2;
-            const fm = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), fMat);
-            fm.position.set(Math.cos(a) * 1.6, 5.6, Math.sin(a) * 1.6);
+            const fm = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 8), fMat);
+            fm.position.set(cx + Math.cos(a) * 1.4, cy - 0.85, Math.sin(a) * 1.4);
             fruitGroup.add(fm);
         }
         tg.add(fruitGroup);
@@ -351,30 +372,60 @@ export function buildChaoGardenWorld(scene, textures) {
         root.add(tg);
     }
 
-    // 5. Cozy SA2 Black Market / Chao Kindergarten Kiosk at (20, y, 12)
+    // 5. Cozy SA2 Black Market / Chao Kindergarten Kiosk with Striped Awning & Display Eggs!
     const shopPos = new THREE.Vector3(20, getChaoGardenHeight(20, 12), 12);
     const shopGroup = new THREE.Group();
     shopGroup.position.copy(shopPos);
     shopGroup.rotation.y = -Math.PI * 0.28;
 
     const booth = new THREE.Mesh(
-        new THREE.BoxGeometry(6.5, 4.2, 4.5),
-        new THREE.MeshStandardMaterial({ color: 0xFEF3C7, roughness: 0.6 })
+        new THREE.BoxGeometry(6.8, 4.2, 4.6),
+        new THREE.MeshStandardMaterial({ color: 0xFFF7ED, roughness: 0.6 })
     );
     booth.position.y = 2.1;
     booth.castShadow = true;
     const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(5.4, 2.8, 4),
-        new THREE.MeshStandardMaterial({ color: 0xEF4444, roughness: 0.45 })
+        new THREE.ConeGeometry(5.6, 2.8, 4),
+        new THREE.MeshStandardMaterial({ color: 0xEF4444, roughness: 0.42 })
     );
     roof.rotation.y = Math.PI / 4;
     roof.position.y = 5.4;
+    // Striped red & white front market awning!
+    for (let i = 0; i < 6; i++) {
+        const stripe = new THREE.Mesh(
+            new THREE.BoxGeometry(1.12, 0.2, 1.9),
+            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xEF4444 : 0xFFFFFF, roughness: 0.4 })
+        );
+        stripe.position.set(-2.8 + i * 1.12, 3.65, 2.85);
+        stripe.rotation.x = 0.28;
+        shopGroup.add(stripe);
+    }
     const counter = new THREE.Mesh(
-        new THREE.BoxGeometry(5.4, 1.2, 1.2),
+        new THREE.BoxGeometry(6.2, 1.3, 1.4),
         new THREE.MeshStandardMaterial({ color: 0xB45309, roughness: 0.7 })
     );
-    counter.position.set(0, 0.9, 2.5);
-    shopGroup.add(booth, roof, counter);
+    counter.position.set(0, 0.85, 2.7);
+    // Decorative Chao Eggs & Glowing Lanterns on the shop counter!
+    [0x38BDF8, 0xFB7185, 0xFACC15].forEach((ec, idx) => {
+        const egg = new THREE.Mesh(
+            new THREE.SphereGeometry(0.32, 10, 8),
+            new THREE.MeshStandardMaterial({ color: ec, roughness: 0.25 })
+        );
+        egg.scale.set(0.85, 1.25, 0.85);
+        egg.position.set(-1.6 + idx * 1.6, 1.85, 2.75);
+        shopGroup.add(egg);
+    });
+    const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 1.0, 0.22),
+        new THREE.MeshStandardMaterial({ color: 0x1E293B, emissive: 0x0F172A })
+    );
+    signBoard.position.set(0, 4.75, 2.45);
+    const signAccent = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xCA8A04 })
+    );
+    signAccent.position.set(0, 4.75, 2.65);
+    shopGroup.add(booth, roof, counter, signBoard, signAccent);
     root.add(shopGroup);
 
     // 6. Glowing Green Hill Return Warp Portal at (0, y, 25)

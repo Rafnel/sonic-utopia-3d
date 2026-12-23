@@ -241,12 +241,12 @@ const player = {
     runPhase: 0
 };
 
-// Dynamic Sonic Utopia Camera
+// Dynamic Sonic Utopia Camera (yaw = 0 places camera at +Z looking toward -Z behind Sonic!)
 const cam = {
-    yaw: Math.PI,
-    pitch: 0.24,
+    yaw: 0,
+    pitch: 0.22,
     dist: 11.5,
-    currentPos: new THREE.Vector3(0, 8, 24),
+    currentPos: new THREE.Vector3(0, 7.5, 24),
     lookTarget: new THREE.Vector3(0, 4, 12)
 };
 
@@ -455,14 +455,16 @@ async function switchWorld(targetMode) {
         scene.fog = new THREE.FogExp2(0x7CE0FF, 0.0022);
         player.pos.set(0, greenHill.getHeight(0, 12), 12);
         player.yaw = Math.PI;
-        cam.yaw = Math.PI;
+        cam.yaw = 0;
+        cam.currentPos.set(0, player.pos.y + 5.5, 24);
         audio.startBgm('greenhill');
     } else {
         scene.background = new THREE.Color(0x88E5FF);
         scene.fog = new THREE.FogExp2(0xB8F2FF, 0.0045);
         player.pos.set(0, chaoGarden.getHeight(0, 18), 18);
         player.yaw = Math.PI;
-        cam.yaw = Math.PI;
+        cam.yaw = 0;
+        cam.currentPos.set(0, player.pos.y + 5.5, 29);
         chaoGarden.syncChaoList(accountState.chao);
         audio.startBgm('chao');
     }
@@ -1025,18 +1027,32 @@ const reticleEl = document.getElementById('homing-reticle');
 const tmpProj = new THREE.Vector3();
 
 function updateCamera(dt) {
+    // Cinematic side-angle Sonic Adventure / Utopia camera during the Giant 3D Loop-de-Loop!
+    if (currentMode === 'greenhill' && player.inLoop) {
+        const ld = greenHill.loopData;
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 76, Math.min(1, dt * 6));
+        camera.updateProjectionMatrix();
+        const sideCamPos = new THREE.Vector3(ld.cx + 34, ld.cy + 4, ld.cz + 14);
+        cam.currentPos.lerp(sideCamPos, Math.min(1, dt * 5));
+        cam.lookTarget.lerp(new THREE.Vector3(player.pos.x, player.pos.y, player.pos.z), Math.min(1, dt * 10));
+        camera.position.copy(cam.currentPos);
+        camera.lookAt(cam.lookTarget);
+        reticleEl.classList.remove('visible');
+        return;
+    }
+
     // Gently auto-align camera behind Sonic when running without manual drag
     if (!camDrag.active && player.horizSpeed > 6 && !player.inLoop) {
         const desiredYaw = player.yaw + Math.PI;
         let diff = desiredYaw - cam.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        cam.yaw += diff * Math.min(1, dt * 2.1);
+        cam.yaw += diff * Math.min(1, dt * 2.4);
     }
 
     // Dynamic FOV widens at blazing speed (classic Sonic Utopia speed sensation!)
     const targetFov = currentMode === 'greenhill'
-        ? THREE.MathUtils.clamp(62 + (player.horizSpeed - 25) * 0.34, 62, 86)
+        ? THREE.MathUtils.clamp(62 + (player.horizSpeed - 25) * 0.36, 62, 88)
         : 60;
     camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 6));
     camera.updateProjectionMatrix();
@@ -1270,6 +1286,11 @@ function animate(now) {
     const mph = Math.round(player.horizSpeed * 1.4);
     hudSpeed.textContent = `${mph} MPH`;
     hudSpeedFill.style.width = `${Math.min(100, (player.horizSpeed / 95) * 100)}%`;
+    const speedLinesEl = document.getElementById('speed-lines');
+    if (speedLinesEl) {
+        const lineAlpha = currentMode === 'greenhill' ? Math.max(0, Math.min(0.85, (mph - 68) / 48)) : 0;
+        speedLinesEl.style.opacity = lineAlpha.toFixed(2);
+    }
 
     if (currentMode === 'chao' && nearestPrompt) {
         promptPill.textContent = nearestPrompt.label;

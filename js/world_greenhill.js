@@ -22,11 +22,12 @@ export function getGreenHillHeight(x, z) {
         Math.cos(x * 0.042 - z * 0.032) * 3.8;
 
     // 3. Natural Speed Corridor running north along x ≈ 0 toward the Giant 3D Loop (z = -95)
+    // Kept cleanly above sea level (y >= +2.2) so the loop & exit stay lush dry emerald grass!
     const corridorDist = Math.abs(x);
-    if (z < 10 && z > -155 && corridorDist < 26) {
-        const cFactor = Math.max(0, 1 - corridorDist / 26);
-        const target = -Math.sin(Math.max(0, (-z - 15) / 110) * Math.PI) * 5;
-        h = h * (1 - cFactor * 0.85) + target * (cFactor * 0.85);
+    if (z < 18 && z > -165 && corridorDist < 34) {
+        const cFactor = Math.max(0, 1 - corridorDist / 34);
+        const target = 2.6 + Math.sin(Math.max(0, (-z - 10) / 140) * Math.PI) * 1.8;
+        h = h * (1 - cFactor * 0.9) + target * (cFactor * 0.9);
     }
 
     // 4. Giant East Speed Bowl / Half-Pipe around (95, -55) — carve down & launch huge air!
@@ -534,8 +535,8 @@ export function buildGreenHillWorld(scene, textures) {
     // 10. 3D Patrolling Badniks (Motobugs & Hovering Buzzers for Homing Attack chains!)
     const badniks = [];
     const badnikSpecs = [
-        { type: 'motobug', x: 14,  z: -26, range: 16, speed: 6 },
-        { type: 'motobug', x: -18, z: -42, range: 18, speed: 6.5 },
+        { type: 'motobug', x: 24,  z: -26, range: 10, speed: 6 },
+        { type: 'motobug', x: -24, z: -42, range: 10, speed: 6.5 },
         { type: 'buzzer',  x: 42,  z: -32, yOff: 6, range: 14, speed: 7 },
         { type: 'buzzer',  x: 56,  z: -42, yOff: 9, range: 14, speed: 7 },
         { type: 'buzzer',  x: 70,  z: -50, yOff: 11, range: 14, speed: 7 },

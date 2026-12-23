@@ -101,12 +101,27 @@
         }
         #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+        /* --- HIGH-SPEED ANIME/UTOPIA RADIAL SPEED LINES --- */
+        #speed-lines {
+            position: fixed; inset: 0; pointer-events: none; z-index: 12; opacity: 0;
+            background: repeating-conic-gradient(
+                from 0deg,
+                rgba(255,255,255,0.16) 0deg 1.4deg,
+                transparent 1.4deg 14deg
+            );
+            -webkit-mask-image: radial-gradient(circle, transparent 48%, black 88%);
+            mask-image: radial-gradient(circle, transparent 48%, black 88%);
+            transition: opacity 120ms linear;
+        }
+
         /* --- DESKTOP CONTROLS HINT --- */
         .desktop-hint {
             position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-            background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(6px);
+            max-width: calc(100vw - 24px);
+            background: rgba(15, 23, 42, 0.68); backdrop-filter: blur(6px);
             color: rgba(255,255,255,0.9); font-size: 12px; padding: 6px 14px;
-            border-radius: 999px; pointer-events: none; z-index: 18; white-space: nowrap;
+            border-radius: 999px; pointer-events: none; z-index: 18;
+            white-space: nowrap; text-align: center;
         }
         .desktop-hint kbd {
             background: rgba(255,255,255,0.18); padding: 1px 6px; border-radius: 4px;
@@ -153,7 +168,8 @@
         @media (pointer: coarse) {
             .desktop-hint { display: none !important; }
         }
-        @media (max-width: 640px) {
+        @media (max-width: 720px) {
+            .desktop-hint { display: none !important; }
             .hud-pill { padding: 5px 9px; font-size: 11px; }
             .hud-pill .val { font-size: 13px; }
             .hud-btn { padding: 6px 10px; font-size: 11px; }
@@ -241,6 +257,7 @@
 </head>
 <body>
     <canvas id="game-canvas"></canvas>
+    <div id="speed-lines"></div>
 
     <!-- Top Responsive HUD -->
     <div class="hud-top">
