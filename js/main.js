@@ -461,10 +461,10 @@ async function switchWorld(targetMode) {
     } else {
         scene.background = new THREE.Color(0x88E5FF);
         scene.fog = new THREE.FogExp2(0xB8F2FF, 0.0045);
-        player.pos.set(0, chaoGarden.getHeight(0, 18), 18);
+        player.pos.set(0, chaoGarden.getHeight(0, 12), 12);
         player.yaw = Math.PI;
         cam.yaw = 0;
-        cam.currentPos.set(0, player.pos.y + 5.5, 29);
+        cam.currentPos.set(0, player.pos.y + 5.2, 21.5);
         chaoGarden.syncChaoList(accountState.chao);
         audio.startBgm('chao');
     }

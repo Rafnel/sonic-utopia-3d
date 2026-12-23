@@ -303,17 +303,17 @@ export function buildChaoGardenWorld(scene, textures) {
     wfTex.repeat.set(1, 2.2);
     const waterfall = new THREE.Mesh(
         new THREE.PlaneGeometry(5.8, 12.8),
-        new THREE.MeshBasicMaterial({ map: wfTex, color: 0xE0F7FF, transparent: true, opacity: 0.9 })
+        new THREE.MeshBasicMaterial({ map: wfTex, color: 0xE0F7FF, transparent: true, opacity: 0.92, side: THREE.DoubleSide })
     );
-    waterfall.position.set(0, 6.9, -19.2);
+    waterfall.position.set(0, 6.7, -16.6);
     root.add(waterfall);
 
     const splashRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.4, 4.2, 22),
-        new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+        new THREE.RingGeometry(1.4, 4.4, 22),
+        new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
     );
     splashRing.rotation.x = -Math.PI / 2;
-    splashRing.position.set(0, 0.72, -18.4);
+    splashRing.position.set(0, 0.74, -16.0);
     root.add(splashRing);
 
     // 4. Interactive Fruit-Bearing SA2 Tropical Chao Palm Trees!
