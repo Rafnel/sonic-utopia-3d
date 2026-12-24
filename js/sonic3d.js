@@ -46,7 +46,7 @@ function createCurvedQuill(length, baseRadius, droop, curveSide = 0, segs = 14, 
             const b = (i + 1) * row + j;
             const c = (i + 1) * row + (j + 1);
             const d = i * row + (j + 1);
-            indices.push(a, b, d, b, c, d);
+            indices.push(a, d, b, b, d, c);
         }
     }
 
@@ -210,18 +210,18 @@ export function createSonicModel() {
         head.add(inner);
     });
 
-    // Sleek Joined SA2 Eye Mask (wraps smoothly across face — NO bug eyes!)
-    const eyeMask = new THREE.Mesh(new THREE.SphereGeometry(0.46, 18, 14), whiteMat);
-    eyeMask.scale.set(1.06, 0.86, 0.52);
-    eyeMask.position.set(0, 0.06, 0.38);
+    // Sleek Joined SA2 Eye Mask (sits cleanly beneath the sculpted cobalt brow with zero top gap!)
+    const eyeMask = new THREE.Mesh(new THREE.SphereGeometry(0.44, 18, 14), whiteMat);
+    eyeMask.scale.set(1.06, 0.78, 0.5);
+    eyeMask.position.set(0, 0.01, 0.39);
     head.add(eyeMask);
 
-    // Confident Angled SA2 Brow Ridge (V-shaped attitude brow right over the eyes!)
+    // Smooth Sculpted SA2 Forehead Brow Ridge (blends seamlessly into cranium!)
     [-1, 1].forEach((s) => {
-        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.26), browBlueMat);
-        brow.position.set(s * 0.17, 0.34, 0.5);
-        brow.rotation.z = -s * 0.22;
-        brow.rotation.y = -s * 0.28;
+        const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.3, 6, 10), blueMat);
+        brow.position.set(s * 0.17, 0.28, 0.5);
+        brow.rotation.z = Math.PI * 0.5 - s * 0.22;
+        brow.rotation.y = -s * 0.24;
         head.add(brow);
     });
 
@@ -452,10 +452,10 @@ export function createSonicModel() {
                 rightLeg.rotation.x *= 0.82;
                 leftArm.rotation.x *= 0.82;
                 rightArm.rotation.x *= 0.82;
-                leftArm.rotation.z = 0.14;
-                rightArm.rotation.z = -0.14;
-                leftArm.userData.forearm.rotation.x = -0.38;
-                rightArm.userData.forearm.rotation.x = -0.38;
+                leftArm.rotation.z = 0.26;
+                rightArm.rotation.z = -0.26;
+                leftArm.userData.forearm.rotation.x = -0.52;
+                rightArm.userData.forearm.rotation.x = -0.52;
                 bodyRig.rotation.x *= 0.82;
                 bodyRig.rotation.z *= 0.82;
                 bodyRig.position.y = Math.sin(time * 3.0) * 0.035;
