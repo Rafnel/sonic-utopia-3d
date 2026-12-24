@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { Sky } from 'three/addons/objects/Sky.js';
 
 // ============================================================================
 // GREEN HILL ZONE 3D OPEN-WORLD SANDBOX (SONIC UTOPIA STYLE)
@@ -388,46 +389,29 @@ export function buildGreenHillWorld(scene, textures) {
     const root = new THREE.Group();
     scene.add(root);
 
-    // 1. Atmospheric Sunlit Sky Dome + Glowing Sun Disc & Massive Draw Distance Fog
-    scene.background = new THREE.Color(0x2898F8);
-    scene.fog = new THREE.FogExp2(0x96E0FF, 0.00042);
+    // 1. Physical Rayleigh + Mie Atmospheric Scattering Sky & Wide Draw Distance Fog
+    scene.background = new THREE.Color(0x38A0F8);
+    scene.fog = new THREE.FogExp2(0x9AE0FF, 0.00038);
 
-    const skyCanvas = document.createElement('canvas');
-    skyCanvas.width = 2;
-    skyCanvas.height = 256;
-    const sctx = skyCanvas.getContext('2d');
-    const sgrad = sctx.createLinearGradient(0, 0, 0, 256);
-    sgrad.addColorStop(0.0, '#094CC4'); // Deep azure zenith
-    sgrad.addColorStop(0.36, '#2698FF'); // Bright coastal sky blue
-    sgrad.addColorStop(0.62, '#9AE2FF'); // Luminous aerial haze
-    sgrad.addColorStop(0.76, '#E4F7FF'); // Warm sunlit coastal horizon
-    sgrad.addColorStop(1.0, '#FFF7E0');
-    sctx.fillStyle = sgrad;
-    sctx.fillRect(0, 0, 2, 256);
-    const skyTex = new THREE.CanvasTexture(skyCanvas);
-    skyTex.colorSpace = THREE.SRGBColorSpace;
-    const skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(2800, 28, 18),
-        new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
-    );
-    root.add(skyDome);
-
-    // Glowing Sun Disc & Soft Golden Sun Halo in the Sky
     const sunDir = new THREE.Vector3(85, 130, 65).normalize();
-    const sunDisc = new THREE.Mesh(
-        new THREE.SphereGeometry(62, 16, 12),
-        new THREE.MeshBasicMaterial({ color: 0xFFFCE6, fog: false })
-    );
-    sunDisc.position.copy(sunDir).multiplyScalar(2200);
-    root.add(sunDisc);
+    const sky = new Sky();
+    sky.scale.setScalar(4500);
+    const skyUniforms = sky.material.uniforms;
+    skyUniforms['turbidity'].value = 2.6;
+    skyUniforms['rayleigh'].value = 1.35;
+    skyUniforms['mieCoefficient'].value = 0.004;
+    skyUniforms['mieDirectionalG'].value = 0.82;
+    skyUniforms['sunPosition'].value.copy(sunDir);
+    root.add(sky);
 
+    // Warm Golden Sun Halo Sprite (interacts softly with HDR UnrealBloom)
     const sunHaloCanvas = document.createElement('canvas');
     sunHaloCanvas.width = 128;
     sunHaloCanvas.height = 128;
     const hctx = sunHaloCanvas.getContext('2d');
     const hgrad = hctx.createRadialGradient(64, 64, 4, 64, 64, 64);
-    hgrad.addColorStop(0, 'rgba(255, 250, 220, 0.85)');
-    hgrad.addColorStop(0.32, 'rgba(255, 232, 165, 0.35)');
+    hgrad.addColorStop(0, 'rgba(255, 250, 225, 0.82)');
+    hgrad.addColorStop(0.32, 'rgba(255, 232, 165, 0.30)');
     hgrad.addColorStop(1, 'rgba(255, 220, 140, 0.0)');
     hctx.fillStyle = hgrad;
     hctx.fillRect(0, 0, 128, 128);
@@ -439,20 +423,21 @@ export function buildGreenHillWorld(scene, textures) {
         fog: false
     }));
     sunHalo.position.copy(sunDir).multiplyScalar(2100);
-    sunHalo.scale.set(620, 620, 1);
+    sunHalo.scale.set(600, 600, 1);
     root.add(sunHalo);
 
-    const hemi = new THREE.HemisphereLight(0xDCF4FF, 0x2A7A34, 1.18);
+    const hemi = new THREE.HemisphereLight(0xC8EEFF, 0x22682C, 1.05);
     root.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xFFF6DC, 1.56);
+    const sun = new THREE.DirectionalLight(0xFFF6DC, 1.72);
     sun.position.set(120, 180, 90);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.bias = -0.0004;
+    sun.shadow.bias = -0.00035;
+    sun.shadow.normalBias = 0.04;
     sun.shadow.camera.near = 20;
-    sun.shadow.camera.far = 420;
-    const d = 82;
+    sun.shadow.camera.far = 480;
+    const d = 115;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -460,11 +445,11 @@ export function buildGreenHillWorld(scene, textures) {
     root.add(sun);
     root.add(sun.target);
 
-    const fillLight = new THREE.DirectionalLight(0xBFE6FF, 0.60);
+    const fillLight = new THREE.DirectionalLight(0xA6DCFF, 0.55);
     fillLight.position.set(-100, 85, -110);
     root.add(fillLight);
 
-    // 2. High-Detail Dual-Scale Triplanar Terrain with Bump Relief & Rich Sun/Valley Shading!
+    // 2. High-Detail Dual-Scale Triplanar Terrain with Bump Relief & Drifting Real-Time Cloud Shadows!
     const segs = 210;
     const size = WORLD_RADIUS * 2;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
@@ -478,6 +463,7 @@ export function buildGreenHillWorld(scene, textures) {
     }
     geo.computeVertexNormals();
 
+    const terrainUniforms = { uTime: { value: 0 } };
     const terrainMat = new THREE.MeshStandardMaterial({
         color: 0xFFFFFF,
         bumpMap: textures.grassBump,
@@ -488,37 +474,44 @@ export function buildGreenHillWorld(scene, textures) {
     terrainMat.onBeforeCompile = (shader) => {
         shader.uniforms.uGrassMap = { value: textures.greenGrass };
         shader.uniforms.uCliffMap = { value: textures.checkerSoil };
+        shader.uniforms.uTime = terrainUniforms.uTime;
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;`)
             .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * objectNormal);`);
 
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', `#include <common>\nuniform sampler2D uGrassMap;\nuniform sampler2D uCliffMap;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;`)
+            .replace('#include <common>', `#include <common>\nuniform sampler2D uGrassMap;\nuniform sampler2D uCliffMap;\nuniform float uTime;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;`)
             .replace(
                 '#include <color_fragment>',
                 `#include <color_fragment>
                 vec3 nAbs = abs(normalize(vWNorm));
                 float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-                // Dual-scale rotated grass sampling + subtle macro sunlight dappling
+                // Dual-scale rotated grass sampling
                 vec2 gUV1 = vWPos.xz * 0.068;
                 vec2 gUV2 = vec2(vWPos.x * 0.023 + vWPos.z * 0.017, -vWPos.x * 0.017 + vWPos.z * 0.023);
                 vec3 grassFine = texture2D(uGrassMap, gUV1).rgb;
                 vec3 grassMacro = texture2D(uGrassMap, gUV2).rgb;
                 vec3 grassCol = mix(grassFine, grassMacro, 0.38);
+
+                // Drifting real-time cloud shadow projection sweeping across the island!
+                vec2 cPos = vWPos.xz * 0.011 + vec2(uTime * 0.032, uTime * 0.018);
+                float cWave = sin(cPos.x) * cos(cPos.y) + 0.5 * sin(cPos.x * 2.1 - cPos.y * 1.7 + 1.3);
+                float cloudShadow = mix(0.76, 1.05, smoothstep(-0.35, 0.65, cWave));
+
                 // Rich sunlit warm-golden hill crests & deep cool-emerald shaded valleys
                 float hillSun = smoothstep(-2.0, 34.0, vWPos.y);
-                float cloudDapple = 0.94 + 0.06 * sin(vWPos.x * 0.025 + vWPos.z * 0.019);
-                grassCol *= mix(vec3(0.78, 0.94, 0.84), vec3(1.16, 1.10, 0.82), hillSun) * cloudDapple;
+                grassCol *= mix(vec3(0.78, 0.94, 0.84), vec3(1.16, 1.10, 0.82), hillSun);
 
                 // Chiseled triplanar checkerboard stone on steep cliff faces!
                 vec3 cliffX = texture2D(uCliffMap, vWPos.zy * 0.11).rgb;
                 vec3 cliffZ = texture2D(uCliffMap, vWPos.xy * 0.11).rgb;
                 vec3 cliffCol = (cliffX * nAbs.x + cliffZ * nAbs.z) / max(0.001, nAbs.x + nAbs.z);
 
-                // Warm golden beach sand with wet shoreline darkening
+                // Warm golden beach sand with wet shoreline darkening & sheen
                 vec3 drySand = vec3(0.95, 0.86, 0.58);
-                vec3 wetSand = vec3(0.70, 0.58, 0.35);
-                vec3 sandCol = mix(wetSand, drySand, smoothstep(-5.8, -3.8, vWPos.y));
+                vec3 wetSand = vec3(0.64, 0.52, 0.30);
+                float wetT = smoothstep(-5.8, -3.8, vWPos.y);
+                vec3 sandCol = mix(wetSand, drySand, wetT);
 
                 // Crisp grass-to-cliff transition with classic dark-emerald moss overhang lip
                 float cliffMix = smoothstep(0.11, 0.18, slope);
@@ -527,20 +520,21 @@ export function buildGreenHillWorld(scene, textures) {
                 baseCol = mix(baseCol, vec3(0.05, 0.44, 0.12), rimBand * 0.68);
 
                 float sandMix = 1.0 - smoothstep(-5.4, -3.7, vWPos.y);
-                diffuseColor.rgb *= mix(baseCol, sandCol, sandMix);`
+                diffuseColor.rgb *= mix(baseCol, sandCol, sandMix) * cloudShadow;`
             );
     };
     const terrainMesh = new THREE.Mesh(geo, terrainMat);
     terrainMesh.receiveShadow = true;
     root.add(terrainMesh);
 
-    // 2B. AAA 2-TIER LOD DYNAMIC CARPET GRASS (Extends 4x further out to ~195 units at 60 FPS!)
-    // Tier 1 (Near): 6x6 chunks of 30u (180x180 window, fade 72->92u) — ultra-dense 5-blade interactive carpet!
-    // Tier 2 (Mid/Far): 6x6 chunks of 62u (372x372 window, fade-in 58->76u, fade-out 165->192u) — seamless horizon grass!
-    // Per-chunk boundingSpheres enable GPU frustum culling (~65% fewer triangles behind camera!).
+    // 2B. AAA 3-TIER HORIZON-SPANNING CARPET GRASS (0 -> 355 units!) with Subsurface Scattering & Cloud Shadows!
+    // Tier 1 (Near):    6x6 chunks of 34u  (0 -> 105u)   — ultra-dense interactive carpet
+    // Tier 2 (Mid):     6x6 chunks of 68u  (74 -> 220u)  — seamless mid-field coverage
+    // Tier 3 (Horizon): 6x6 chunks of 112u (178 -> 355u) — distant sunlit grass hills melting into aerial haze!
     const grassUniforms = {
         uWindTime: { value: 0 },
-        uPlayerPos: { value: new THREE.Vector3(0, 2, 12) }
+        uPlayerPos: { value: new THREE.Vector3(0, 2, 12) },
+        uSunDir: { value: sunDir.clone() }
     };
     const grassClumpGeo = createGrassClumpGeometry();
 
@@ -553,6 +547,7 @@ export function buildGreenHillWorld(scene, textures) {
                 varying float vHeight;
                 varying float vShade;
                 varying float vDistFade;
+                varying vec3 vWorldPos;
                 void main() {
                     vHeight = uv.y;
                     vec4 worldBase = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
@@ -584,31 +579,52 @@ export function buildGreenHillWorld(scene, textures) {
 
                     vShade = 0.88 + 0.24 * fract(sin(dot(worldBase.xz, vec2(12.9898, 78.233))) * 43758.5453);
 
-                    vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
-                    gl_Position = projectionMatrix * mvPos;
+                    vec4 worldPos = modelMatrix * instanceMatrix * vec4(pos, 1.0);
+                    vWorldPos = worldPos.xyz;
+                    gl_Position = projectionMatrix * viewMatrix * worldPos;
                 }
             `,
             fragmentShader: `
+                uniform float uWindTime;
+                uniform vec3 uSunDir;
                 varying float vHeight;
                 varying float vShade;
                 varying float vDistFade;
+                varying vec3 vWorldPos;
                 void main() {
                     if (vDistFade < 0.02) discard;
-                    vec3 rootCol = vec3(0.16, 0.56, 0.20);
-                    vec3 midCol  = vec3(0.24, 0.74, 0.25);
-                    vec3 tipCol  = vec3(0.58, 0.94, 0.32);
+                    vec3 rootCol = vec3(0.14, 0.52, 0.18);
+                    vec3 midCol  = vec3(0.24, 0.74, 0.24);
+                    vec3 tipCol  = vec3(0.60, 0.96, 0.32);
                     vec3 col = vHeight < 0.5
                         ? mix(rootCol, midCol, vHeight * 2.0)
                         : mix(midCol, tipCol, (vHeight - 0.5) * 2.0);
-                    gl_FragColor = vec4(col * vShade, 1.0);
+
+                    // Synchronized drifting real-time cloud shadows matching terrain!
+                    vec2 cPos = vWorldPos.xz * 0.011 + vec2(uWindTime * 0.032, uWindTime * 0.018);
+                    float cWave = sin(cPos.x) * cos(cPos.y) + 0.5 * sin(cPos.x * 2.1 - cPos.y * 1.7 + 1.3);
+                    float cloudShadow = mix(0.76, 1.05, smoothstep(-0.35, 0.65, cWave));
+
+                    // Subsurface scattering (SSS) warm backlit glow through upper grass tips
+                    vec3 viewDir = normalize(cameraPosition - vWorldPos);
+                    float sss = pow(clamp(dot(-viewDir, uSunDir), 0.0, 1.0), 3.0) * vHeight * 0.42;
+                    col = col * vShade * cloudShadow + vec3(0.55, 0.92, 0.22) * sss * cloudShadow;
+
+                    // Soft aerial perspective matching scene fog so distant horizon grass blends seamlessly
+                    float camDist = length(cameraPosition - vWorldPos);
+                    float fogFactor = 1.0 - exp(-pow(camDist * 0.00038, 2.0));
+                    col = mix(col, vec3(0.604, 0.878, 1.0), clamp(fogFactor, 0.0, 1.0));
+
+                    gl_FragColor = vec4(col, 1.0);
                 }
             `,
             side: THREE.DoubleSide
         });
     }
 
-    const nearGrassMat = makeGrassMaterial(0, 0, 72, 92, true);
-    const farGrassMat  = makeGrassMaterial(58, 78, 165, 192, false);
+    const nearGrassMat    = makeGrassMaterial(0, 0, 82, 105, true);
+    const midGrassMat     = makeGrassMaterial(74, 96, 192, 220, false);
+    const horizonGrassMat = makeGrassMaterial(178, 208, 315, 355, false);
 
     const gDummy = new THREE.Object3D();
     function createGrassTier(chunkSize, tuftsPerChunk, gridSpan, scaleMult, mat) {
@@ -693,11 +709,13 @@ export function buildGreenHillWorld(scene, textures) {
         };
     }
 
-    const updateNearGrass = createGrassTier(30, 440, 6, 1.0, nearGrassMat);
-    const updateFarGrass  = createGrassTier(62, 340, 6, 1.38, farGrassMat);
+    const updateNearGrass    = createGrassTier(34,  480, 6, 1.0,  nearGrassMat);
+    const updateMidGrass     = createGrassTier(68,  360, 6, 1.35, midGrassMat);
+    const updateHorizonGrass = createGrassTier(112, 300, 6, 1.85, horizonGrassMat);
     function updateGrassChunks(px, pz) {
         updateNearGrass(px, pz);
-        updateFarGrass(px, pz);
+        updateMidGrass(px, pz);
+        updateHorizonGrass(px, pz);
     }
     updateGrassChunks(0, 12);
 
@@ -1416,6 +1434,7 @@ export function buildGreenHillWorld(scene, textures) {
                 updateGrassChunks(playerPos.x, playerPos.z);
             }
             grassUniforms.uWindTime.value = time;
+            terrainUniforms.uTime.value = time;
             oceanUniforms.uTime.value = time;
             portalRing.rotation.z = time * 1.4;
             portalDisc.material.opacity = 0.45 + Math.sin(time * 3.5) * 0.18;

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createTextures } from './textures.js';
 import { SoundEngine } from './audio.js';
 import { buildGreenHillWorld, WORLD_RADIUS } from './world_greenhill.js';
@@ -7,9 +11,9 @@ import { buildChaoGardenWorld, GARDEN_RADIUS } from './world_chao.js';
 import { createSonicModel } from './sonic3d.js';
 
 // ============================================================================
-// SONIC ADVENTURE WEB 3D SANDBOX + SA2 3D CHAO GARDEN — CORE ENGINE
-// 60Hz fixed timestep, true 3D slope momentum, spindash, 3D loop-de-loop,
-// 3D Homing Attack, dynamic FOV camera, Neon Postgres persistence, & mobile UI
+// SONIC ADVENTURE WEB 3D SANDBOX + SA2 3D CHAO GARDEN — PS4+ WEBGL2 ENGINE
+// 60Hz fixed timestep, true 3D slope momentum, HDR UnrealBloom post-processing,
+// physical Rayleigh/Mie Sky, 3-tier 355u carpet grass, & Neon Postgres persistence
 // ============================================================================
 
 const canvas = document.getElementById('game-canvas');
@@ -18,14 +22,31 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.06;
 
 const scene = new THREE.Scene();
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.58;
+scene.environmentIntensity = 0.62;
 pmremGenerator.dispose();
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 3500);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 3800);
+
+// PS4+ HDR Post-Processing Composer (4x MSAA HalfFloat target + selective UnrealBloom + ACES OutputPass!)
+const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+    type: THREE.HalfFloatType,
+    samples: renderer.capabilities.isWebGL2 ? 4 : 0
+});
+const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.28, // Subtle cinematic PS4 radiance (only true HDR brights glow!)
+    0.55,
+    0.92  // High threshold so normal grass & sky stay crisp while sun, glints, spinball & rings bloom!
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
 const textures = createTextures();
 const audio = new SoundEngine();
 
@@ -1380,6 +1401,8 @@ function onResize() {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
+    composer.setSize(w, h);
+    bloomPass.setSize(w, h);
 }
 window.addEventListener('resize', onResize);
 onResize();
@@ -1490,7 +1513,7 @@ function animate(now) {
         promptPill.classList.remove('show');
     }
 
-    renderer.render(scene, camera);
+    composer.render();
 }
 
 updateModeUI();
