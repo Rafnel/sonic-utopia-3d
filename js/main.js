@@ -25,7 +25,7 @@ const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.58;
 pmremGenerator.dispose();
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 1100);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 2200);
 const textures = createTextures();
 const audio = new SoundEngine();
 
@@ -456,8 +456,8 @@ async function switchWorld(targetMode) {
     chaoGarden.root.visible = currentMode === 'chao';
 
     if (currentMode === 'greenhill') {
-        scene.background = new THREE.Color(0x4CC9FF);
-        scene.fog = new THREE.FogExp2(0x7CE0FF, 0.0022);
+        scene.background = new THREE.Color(0x2898F8);
+        scene.fog = new THREE.FogExp2(0x88DAFF, 0.00085);
         player.pos.set(0, greenHill.getHeight(0, 12), 12);
         player.yaw = Math.PI;
         cam.yaw = 0;
@@ -480,6 +480,7 @@ async function switchWorld(targetMode) {
     player.spindash = false;
     player.homingActive = false;
     player.inLoop = false;
+    player.activeLoop = null;
     portalCooldown = 2.0;
 
     updateModeUI();
@@ -557,29 +558,30 @@ function stepPhysics(dt, time) {
     const dirX = wishLen > 0.001 ? wishX / wishLen : 0;
     const dirZ = wishLen > 0.001 ? wishZ / wishLen : 0;
 
-    // --- GIANT 3D LOOP-DE-LOOP TRAVERSAL (Green Hill) ---
-    if (currentMode === 'greenhill' && player.inLoop) {
-        const ld = greenHill.loopData;
+    // --- GIANT 3D LOOP-DE-LOOP TRAVERSAL (All 3 Loops across Green Hill!) ---
+    if (currentMode === 'greenhill' && player.inLoop && player.activeLoop) {
+        const ld = player.activeLoop;
         player.loopProgress += (player.loopSpeed / ld.r) * dt;
         if (player.loopProgress >= Math.PI * 2) {
             player.inLoop = false;
-            player.loopCooldown = 0.8;
+            player.activeLoop = null;
+            player.loopCooldown = 0.85;
             player.grounded = true;
-            player.vel.set(0, 0, -Math.max(48, player.loopSpeed));
-            player.yaw = Math.PI;
+            player.vel.set(0, 0, ld.dirZ * Math.max(58, player.loopSpeed));
+            player.yaw = ld.dirZ < 0 ? Math.PI : 0;
             player.pos.y = greenHill.getHeight(player.pos.x, player.pos.z);
         } else {
             const t = player.loopProgress / (Math.PI * 2);
             const a = -Math.PI * 0.5 + player.loopProgress;
             player.pos.set(
-                (t - 0.5) * ld.lateralShift,
+                ld.cx + (t - 0.5) * ld.lateralShift,
                 ld.cy + Math.sin(a) * (ld.r - 1.5),
-                ld.cz - Math.cos(a) * (ld.r - 1.5)
+                ld.cz + Math.cos(a) * (ld.r - 1.5) * ld.dirZ
             );
             player.horizSpeed = player.loopSpeed;
-            player.yaw = Math.PI;
+            player.yaw = ld.dirZ < 0 ? Math.PI : 0;
             sonicModel.root.position.copy(player.pos);
-            sonicModel.root.rotation.set(player.loopProgress, Math.PI, 0);
+            sonicModel.root.rotation.set(player.loopProgress * (-ld.dirZ), player.yaw, 0);
             sonicModel.shadowDisc.visible = false;
             if (Math.random() < 0.45) spawnFx(player.pos, 0x7DD3FC, 1, 4, 0.25);
             keys.jumpPressed = false;
@@ -856,15 +858,20 @@ function stepPhysics(dt, time) {
 
     // --- GREEN HILL INTERACTIONS ---
     if (currentMode === 'greenhill') {
-        // 1. Giant 3D Loop-de-Loop Entry!
-        const ld = greenHill.loopData;
-        if (player.grounded && player.loopCooldown <= 0 && player.horizSpeed >= 26 && player.vel.z < -18) {
-            if (Math.abs(player.pos.x - (-ld.lateralShift * 0.5)) < 7.5 && Math.abs(player.pos.z - ld.cz) < 6.5) {
-                player.inLoop = true;
-                player.loopProgress = 0;
-                player.loopSpeed = Math.max(54, player.horizSpeed);
-                player.rolling = false;
-                audio.sfxDashPad();
+        // 1. Giant 3D Loop-de-Loop Entry (all 3 loops across Green Hill!)
+        if (player.grounded && player.loopCooldown <= 0 && player.horizSpeed >= 26) {
+            for (const ld of greenHill.loops) {
+                const movingIntoLoop = (player.vel.z * ld.dirZ) > 18;
+                const entryX = ld.cx - ld.lateralShift * 0.5;
+                if (movingIntoLoop && Math.abs(player.pos.x - entryX) < 8.0 && Math.abs(player.pos.z - ld.cz) < 7.0) {
+                    player.inLoop = true;
+                    player.activeLoop = ld;
+                    player.loopProgress = 0;
+                    player.loopSpeed = Math.max(60, player.horizSpeed);
+                    player.rolling = false;
+                    audio.sfxDashPad();
+                    break;
+                }
             }
         }
 
@@ -1058,7 +1065,7 @@ const tmpProj = new THREE.Vector3();
 function updateCamera(dt) {
     // Cinematic side-angle Sonic Adventure / Utopia camera during the Giant 3D Loop-de-Loop!
     if (currentMode === 'greenhill' && player.inLoop) {
-        const ld = greenHill.loopData;
+        const ld = player.activeLoop || greenHill.loopData;
         camera.fov = THREE.MathUtils.lerp(camera.fov, 76, Math.min(1, dt * 6));
         camera.updateProjectionMatrix();
         const sideCamPos = new THREE.Vector3(ld.cx + 34, ld.cy + 4, ld.cz + 14);
