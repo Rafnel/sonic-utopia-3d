@@ -240,14 +240,33 @@ export function buildGreenHillWorld(scene, textures) {
     const root = new THREE.Group();
     scene.add(root);
 
-    // 1. Vibrant Dreamcast / Sonic Adventure Sunlit Sky & Lighting
-    scene.background = new THREE.Color(0x38B6FF);
-    scene.fog = new THREE.FogExp2(0x7ED8FF, 0.0019);
+    // 1. Vibrant Dreamcast / Sonic Adventure Sunlit Sky Dome & Lighting
+    scene.background = new THREE.Color(0x2898F8);
+    scene.fog = new THREE.FogExp2(0x88DAFF, 0.0016);
 
-    const hemi = new THREE.HemisphereLight(0xE8F8FF, 0x2F7D32, 1.0);
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 2;
+    skyCanvas.height = 256;
+    const sctx = skyCanvas.getContext('2d');
+    const sgrad = sctx.createLinearGradient(0, 0, 0, 256);
+    sgrad.addColorStop(0.0, '#0D5BD6'); // Deep Dreamcast royal azure zenith
+    sgrad.addColorStop(0.42, '#2EA4FF'); // Bright sunny coastal blue
+    sgrad.addColorStop(0.68, '#9CE4FF'); // Luminous sunlit horizon glow
+    sgrad.addColorStop(1.0, '#E0F7FF');
+    sctx.fillStyle = sgrad;
+    sctx.fillRect(0, 0, 2, 256);
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    const skyDome = new THREE.Mesh(
+        new THREE.SphereGeometry(860, 24, 16),
+        new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+    );
+    root.add(skyDome);
+
+    const hemi = new THREE.HemisphereLight(0xF0FAFF, 0x358C38, 1.15);
     root.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xFFFBEB, 1.35);
+    const sun = new THREE.DirectionalLight(0xFFFCEB, 1.4);
     sun.position.set(120, 180, 90);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -276,7 +295,7 @@ export function buildGreenHillWorld(scene, textures) {
 
     const terrainMat = new THREE.MeshStandardMaterial({
         color: 0xFFFFFF,
-        roughness: 0.86,
+        roughness: 0.88,
         metalness: 0.02
     });
     terrainMat.onBeforeCompile = (shader) => {
@@ -293,20 +312,20 @@ export function buildGreenHillWorld(scene, textures) {
                 `#include <color_fragment>
                 vec3 nAbs = abs(normalize(vWNorm));
                 float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-                // Crisp tiled Green Hill grass on rolling hills
-                vec3 grassCol = texture2D(uGrassMap, vWPos.xz * 0.075).rgb;
+                // Crisp painted Dreamcast grass on rolling hills
+                vec3 grassCol = texture2D(uGrassMap, vWPos.xz * 0.14).rgb;
                 // Razor-sharp triplanar checkerboard soil on steep cliff faces!
                 vec3 cliffX = texture2D(uCliffMap, vWPos.zy * 0.11).rgb;
                 vec3 cliffZ = texture2D(uCliffMap, vWPos.xy * 0.11).rgb;
                 vec3 cliffCol = (cliffX * nAbs.x + cliffZ * nAbs.z) / max(0.001, nAbs.x + nAbs.z);
-                vec3 sandCol = vec3(0.96, 0.87, 0.56);
-                // Crisp grass-to-cliff transition with dark emerald overhang rim!
-                float cliffMix = smoothstep(0.11, 0.19, slope);
-                float rimBand = smoothstep(0.08, 0.12, slope) * (1.0 - smoothstep(0.14, 0.20, slope));
+                vec3 sandCol = vec3(0.95, 0.86, 0.58);
+                // Crisp grass-to-cliff transition with rich emerald overhang lip
+                float cliffMix = smoothstep(0.12, 0.20, slope);
+                float rimBand = smoothstep(0.09, 0.13, slope) * (1.0 - smoothstep(0.15, 0.21, slope));
                 vec3 baseCol = mix(grassCol, cliffCol, cliffMix);
-                baseCol = mix(baseCol, vec3(0.08, 0.55, 0.16), rimBand * 0.55);
-                // Warm sandy beach near ocean shoreline
-                float sandMix = 1.0 - smoothstep(-3.6, -1.2, vWPos.y);
+                baseCol = mix(baseCol, vec3(0.07, 0.52, 0.14), rimBand * 0.52);
+                // Warm golden beach sand only right along the ocean shoreline
+                float sandMix = 1.0 - smoothstep(-4.4, -2.5, vWPos.y);
                 diffuseColor.rgb *= mix(baseCol, sandCol, sandMix);`
             );
     };
@@ -472,12 +491,12 @@ export function buildGreenHillWorld(scene, textures) {
 
     // 9. 150+ Spinning 3D Golden Rings across speed valleys, loop, bowl, and mesas!
     const rings = [];
-    const ringGeo = new THREE.TorusGeometry(1.05, 0.26, 10, 20);
+    const ringGeo = new THREE.TorusGeometry(0.72, 0.18, 12, 22);
     const ringMat = new THREE.MeshStandardMaterial({
         color: 0xFFD700,
-        emissive: 0x7A4900,
-        metalness: 0.72,
-        roughness: 0.18
+        emissive: 0x6E4200,
+        metalness: 0.78,
+        roughness: 0.16
     });
 
     function addRing(x, y, z) {

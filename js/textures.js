@@ -35,22 +35,26 @@ export function createTextures() {
         }
     }, 1, 1);
 
-    // 2. Lush Sunlit Emerald Grass Texture (subtle classic Green Hill stripes)
+    // 2. Lush Painted Dreamcast Emerald Meadow Grass (natural sunlit grass blades, NO flat chessboard!)
     const greenGrass = makeCanvasTexture(256, (ctx, s) => {
-        ctx.fillStyle = '#2EC438';
+        ctx.fillStyle = '#2BB83A';
         ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 8; i++) {
-            ctx.fillStyle = i % 2 === 0 ? 'rgba(92, 235, 80, 0.28)' : 'rgba(20, 145, 42, 0.22)';
-            ctx.fillRect(0, i * (s / 8), s, s / 8);
+        // Subtle organic sunlit mowing bands
+        const grad = ctx.createLinearGradient(0, 0, s, 0);
+        grad.addColorStop(0, 'rgba(110, 240, 90, 0.16)');
+        grad.addColorStop(0.5, 'rgba(18, 130, 38, 0.12)');
+        grad.addColorStop(1, 'rgba(110, 240, 90, 0.16)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, s, s);
+        // Hundreds of crisp painted grass blade tufts for rich Dreamcast detail!
+        for (let i = 0; i < 420; i++) {
+            const x = ((i * 73 + (i % 7) * 19) % s);
+            const y = ((i * 137 + (i % 11) * 13) % s);
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(145, 250, 105, 0.42)' : i % 3 === 1 ? 'rgba(18, 128, 36, 0.36)' : 'rgba(65, 210, 72, 0.38)';
+            ctx.fillRect(x, y, 3, 9 + (i % 5));
+            ctx.fillRect(x + 2, y + 2, 2, 7 + (i % 4));
         }
-        // Subtle diamond weave accent
-        ctx.fillStyle = 'rgba(255, 255, 180, 0.08)';
-        for (let y = 0; y < 8; y++) {
-            for (let x = 0; x < 8; x++) {
-                if ((x + y) % 2 === 0) ctx.fillRect(x * 32, y * 32, 32, 32);
-            }
-        }
-    }, 28, 28);
+    }, 1, 1);
 
     // 3. Chao Garden Soft Sunlit Meadow Grass
     const chaoGrass = makeCanvasTexture(256, (ctx, s) => {
