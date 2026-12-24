@@ -125,65 +125,176 @@ export function getGreenHillNormal(x, z, out = new THREE.Vector3()) {
 
 function createPalmTree(textures, scale = 1) {
     const g = new THREE.Group();
-    const trunkMat = new THREE.MeshStandardMaterial({ map: textures.palmBark, roughness: 0.85 });
-    const segs = 7;
+    const trunkMat = new THREE.MeshStandardMaterial({
+        map: textures.palmBark,
+        bumpMap: textures.palmBark,
+        bumpScale: 0.18,
+        roughness: 0.86
+    });
+    const segs = 8;
     let curY = 0;
     let curX = 0;
     for (let i = 0; i < segs; i++) {
-        const rBot = (0.7 - i * 0.055) * scale;
-        const rTop = (0.62 - i * 0.055) * scale;
-        const segH = 2.0 * scale;
-        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 8), trunkMat);
+        const rBot = (0.72 - i * 0.052) * scale;
+        const rTop = (0.64 - i * 0.052) * scale;
+        const segH = 1.9 * scale;
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 9), trunkMat);
         mesh.position.set(curX, curY + segH * 0.5, 0);
-        mesh.rotation.z = -0.055 * i;
+        mesh.rotation.z = -0.052 * i;
         mesh.castShadow = true;
+        mesh.receiveShadow = true;
         g.add(mesh);
         curY += segH * 0.94;
-        curX += 0.14 * i * scale;
+        curX += 0.13 * i * scale;
     }
 
-    // Lush drooping multi-segment tropical palm fronds (arch outward & gracefully droop downward!)
+    // Realistic alpha-masked feathered tropical palm fronds (individual serrated leaflets!)
     const frondMat = new THREE.MeshStandardMaterial({
-        color: 0x22C54E,
-        roughness: 0.58,
+        map: textures.palmFrond,
+        alphaTest: 0.42,
+        roughness: 0.54,
+        metalness: 0.02,
         side: THREE.DoubleSide
     });
-    const frondGeo = new THREE.PlaneGeometry(2.35 * scale, 7.2 * scale, 2, 8);
+    const frondGeo = new THREE.PlaneGeometry(3.5 * scale, 8.2 * scale, 2, 8);
     const fPos = frondGeo.attributes.position;
     for (let i = 0; i < fPos.count; i++) {
         const x = fPos.getX(i);
         const y = fPos.getY(i);
-        const t = (y + 3.6 * scale) / (7.2 * scale); // 0 at base -> 1 at tip
-        // Full, lush tropical leaf silhouette tapering to a crisp tip
-        const widthFactor = Math.sin(Math.pow(t, 0.65) * Math.PI);
-        // After rotating +Math.PI*0.42 around X, -Z points UP and +Z points DOWN:
-        // rise slightly at base then droop gracefully downward toward the tip!
-        const archZ = -Math.sin(t * Math.PI * 0.72) * 1.15 * scale + t * t * 2.55 * scale;
-        const vFold = Math.abs(x) * 0.22;
-        fPos.setXYZ(i, x * widthFactor, t * 7.2 * scale, archZ + vFold);
+        const t = (y + 4.1 * scale) / (8.2 * scale); // 0 at base -> 1 at tip
+        // Rise gracefully at base then arch & droop smoothly downward toward the tip!
+        const archZ = -Math.sin(t * Math.PI * 0.70) * 1.35 * scale + t * t * 3.15 * scale;
+        const vFold = Math.abs(x) * 0.18;
+        fPos.setXYZ(i, x, t * 8.2 * scale, archZ + vFold);
     }
     frondGeo.computeVertexNormals();
 
     const crown = new THREE.Group();
     crown.position.set(curX, curY, 0);
-    for (let i = 0; i < 10; i++) {
-        const ang = (i / 10) * Math.PI * 2 + (i % 2) * 0.14;
+    // 12 lush layered feathered fronds (upper sunlit crown + lower drooping tier)
+    for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + (i % 2) * 0.16;
         const frond = new THREE.Mesh(frondGeo, frondMat);
         frond.rotation.order = 'YXZ';
         frond.rotation.y = ang;
-        frond.rotation.x = Math.PI * 0.40 + (i % 2) * 0.16;
+        frond.rotation.x = Math.PI * (i % 2 === 0 ? 0.34 : 0.50);
         frond.castShadow = true;
         crown.add(frond);
     }
-    const cocoMat = new THREE.MeshStandardMaterial({ color: 0x7C3F16, roughness: 0.72 });
-    for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
+    const cocoMat = new THREE.MeshStandardMaterial({ color: 0x6E3712, roughness: 0.72 });
+    for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
         const c = new THREE.Mesh(new THREE.SphereGeometry(0.42 * scale, 8, 8), cocoMat);
         c.position.set(Math.cos(a) * 0.62 * scale, -0.42 * scale, Math.sin(a) * 0.62 * scale);
         crown.add(c);
     }
     g.add(crown);
     return g;
+}
+
+function createIslandTree(textures, scale = 1) {
+    const g = new THREE.Group();
+    const barkMat = new THREE.MeshStandardMaterial({
+        map: textures.palmBark,
+        color: 0x8F6542,
+        roughness: 0.9
+    });
+    // Tapered main trunk + 3 natural forked boughs
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55 * scale, 0.95 * scale, 5.4 * scale, 8), barkMat);
+    trunk.position.y = 2.7 * scale;
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    g.add(trunk);
+
+    const leafMatTop = new THREE.MeshStandardMaterial({
+        map: textures.leafCluster,
+        alphaTest: 0.42,
+        color: 0xB8F596,
+        roughness: 0.62,
+        side: THREE.DoubleSide
+    });
+    const leafMatMid = new THREE.MeshStandardMaterial({
+        map: textures.leafCluster,
+        alphaTest: 0.42,
+        color: 0x7AE068,
+        roughness: 0.66,
+        side: THREE.DoubleSide
+    });
+
+    const cardGeo = new THREE.PlaneGeometry(5.6 * scale, 5.6 * scale);
+    const canopyOffsets = [
+        [0, 6.8, 0, 1.15, true],
+        [2.2, 5.8, 1.4, 0.95, true],
+        [-2.3, 5.7, 1.1, 0.95, true],
+        [1.1, 5.9, -2.2, 0.95, false],
+        [-1.6, 5.6, -1.9, 0.9, false],
+        [0, 5.0, 2.4, 0.88, false],
+        [2.6, 4.9, -0.8, 0.85, false],
+        [-2.5, 4.9, -0.4, 0.85, false]
+    ];
+    for (let i = 0; i < canopyOffsets.length; i++) {
+        const [cx, cy, cz, cs, top] = canopyOffsets[i];
+        const mat = top ? leafMatTop : leafMatMid;
+        // Crossed foliage cards so canopy looks full and lush from every 3D angle!
+        for (let k = 0; k < 2; k++) {
+            const card = new THREE.Mesh(cardGeo, mat);
+            card.position.set(cx * scale, cy * scale, cz * scale);
+            card.rotation.y = (i * 0.7) + k * (Math.PI * 0.5);
+            card.rotation.x = (k === 0 ? 0.22 : -0.18);
+            card.scale.setScalar(cs);
+            card.castShadow = true;
+            g.add(card);
+        }
+    }
+    return g;
+}
+
+// Custom realistic 3-blade curved grass clump geometry (vertex-colored roots -> sunlit tips!)
+function createGrassClumpGeometry() {
+    const positions = [];
+    const colors = [];
+    const normals = [];
+    const rootCol = new THREE.Color(0x146E24);
+    const midCol = new THREE.Color(0x28B838);
+    const tipCol = new THREE.Color(0x9EF05A);
+
+    const blades = 3;
+    for (let b = 0; b < blades; b++) {
+        const ang = (b / blades) * Math.PI * 2 + 0.35;
+        const cosA = Math.cos(ang);
+        const sinA = Math.sin(ang);
+        const perpX = -sinA;
+        const perpZ = cosA;
+
+        const w0 = 0.14;
+        const w1 = 0.08;
+        const h1 = 0.62;
+        const h2 = 1.28;
+        const bend1 = 0.14;
+        const bend2 = 0.42;
+
+        // Bottom quad (2 triangles)
+        const p0L = [perpX * w0, 0, perpZ * w0];
+        const p0R = [-perpX * w0, 0, -perpZ * w0];
+        const p1L = [cosA * bend1 + perpX * w1, h1, sinA * bend1 + perpZ * w1];
+        const p1R = [cosA * bend1 - perpX * w1, h1, sinA * bend1 - perpZ * w1];
+        const p2T = [cosA * bend2, h2, sinA * bend2];
+
+        const pushTri = (a, bPt, c, ca, cb, cc) => {
+            positions.push(...a, ...bPt, ...c);
+            colors.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
+            normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+        };
+        pushTri(p0L, p0R, p1R, rootCol, rootCol, midCol);
+        pushTri(p0L, p1R, p1L, rootCol, midCol, midCol);
+        pushTri(p1L, p1R, p2T, midCol, midCol, tipCol);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    return geo;
 }
 
 function createSunflower(scale = 1) {
@@ -282,33 +393,64 @@ export function buildGreenHillWorld(scene, textures) {
     const root = new THREE.Group();
     scene.add(root);
 
-    // 1. Vibrant Dreamcast / Sonic Adventure Sunlit Sky Dome & Lighting
+    // 1. Atmospheric Sunlit Sky Dome + Glowing Sun Disc & Massive Draw Distance Fog
     scene.background = new THREE.Color(0x2898F8);
-    scene.fog = new THREE.FogExp2(0x88DAFF, 0.00085);
+    scene.fog = new THREE.FogExp2(0x96E0FF, 0.00042);
 
     const skyCanvas = document.createElement('canvas');
     skyCanvas.width = 2;
     skyCanvas.height = 256;
     const sctx = skyCanvas.getContext('2d');
     const sgrad = sctx.createLinearGradient(0, 0, 0, 256);
-    sgrad.addColorStop(0.0, '#0D5BD6'); // Deep Dreamcast royal azure zenith
-    sgrad.addColorStop(0.42, '#2EA4FF'); // Bright sunny coastal blue
-    sgrad.addColorStop(0.68, '#9CE4FF'); // Luminous sunlit horizon glow
-    sgrad.addColorStop(1.0, '#E0F7FF');
+    sgrad.addColorStop(0.0, '#094CC4'); // Deep azure zenith
+    sgrad.addColorStop(0.36, '#2698FF'); // Bright coastal sky blue
+    sgrad.addColorStop(0.62, '#9AE2FF'); // Luminous aerial haze
+    sgrad.addColorStop(0.76, '#E4F7FF'); // Warm sunlit coastal horizon
+    sgrad.addColorStop(1.0, '#FFF7E0');
     sctx.fillStyle = sgrad;
     sctx.fillRect(0, 0, 2, 256);
     const skyTex = new THREE.CanvasTexture(skyCanvas);
     skyTex.colorSpace = THREE.SRGBColorSpace;
     const skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(1750, 24, 16),
+        new THREE.SphereGeometry(2800, 28, 18),
         new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
     );
     root.add(skyDome);
 
-    const hemi = new THREE.HemisphereLight(0xF0FAFF, 0x358C38, 1.15);
+    // Glowing Sun Disc & Soft Golden Sun Halo in the Sky
+    const sunDir = new THREE.Vector3(85, 130, 65).normalize();
+    const sunDisc = new THREE.Mesh(
+        new THREE.SphereGeometry(62, 16, 12),
+        new THREE.MeshBasicMaterial({ color: 0xFFFCE6, fog: false })
+    );
+    sunDisc.position.copy(sunDir).multiplyScalar(2200);
+    root.add(sunDisc);
+
+    const sunHaloCanvas = document.createElement('canvas');
+    sunHaloCanvas.width = 128;
+    sunHaloCanvas.height = 128;
+    const hctx = sunHaloCanvas.getContext('2d');
+    const hgrad = hctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+    hgrad.addColorStop(0, 'rgba(255, 250, 220, 0.85)');
+    hgrad.addColorStop(0.32, 'rgba(255, 232, 165, 0.35)');
+    hgrad.addColorStop(1, 'rgba(255, 220, 140, 0.0)');
+    hctx.fillStyle = hgrad;
+    hctx.fillRect(0, 0, 128, 128);
+    const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: new THREE.CanvasTexture(sunHaloCanvas),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false
+    }));
+    sunHalo.position.copy(sunDir).multiplyScalar(2100);
+    sunHalo.scale.set(620, 620, 1);
+    root.add(sunHalo);
+
+    const hemi = new THREE.HemisphereLight(0xDCF4FF, 0x2A7A34, 1.18);
     root.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xFFFBE6, 1.48);
+    const sun = new THREE.DirectionalLight(0xFFF6DC, 1.56);
     sun.position.set(120, 180, 90);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -323,11 +465,11 @@ export function buildGreenHillWorld(scene, textures) {
     root.add(sun);
     root.add(sun.target);
 
-    const fillLight = new THREE.DirectionalLight(0xCBEBFF, 0.58);
+    const fillLight = new THREE.DirectionalLight(0xBFE6FF, 0.60);
     fillLight.position.set(-100, 85, -110);
     root.add(fillLight);
 
-    // 2. High-Detail Dual-Scale Triplanar Terrain (Massive 1,240 x 1,240 Open World!)
+    // 2. High-Detail Dual-Scale Triplanar Terrain with Bump Relief & Rich Sun/Valley Shading!
     const segs = 210;
     const size = WORLD_RADIUS * 2;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
@@ -343,7 +485,9 @@ export function buildGreenHillWorld(scene, textures) {
 
     const terrainMat = new THREE.MeshStandardMaterial({
         color: 0xFFFFFF,
-        roughness: 0.86,
+        bumpMap: textures.grassBump,
+        bumpScale: 0.34,
+        roughness: 0.84,
         metalness: 0.02
     });
     terrainMat.onBeforeCompile = (shader) => {
@@ -360,31 +504,32 @@ export function buildGreenHillWorld(scene, textures) {
                 `#include <color_fragment>
                 vec3 nAbs = abs(normalize(vWNorm));
                 float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-                // Dual-scale rotated grass sampling eliminates all visual tiling!
+                // Dual-scale rotated grass sampling + subtle macro sunlight dappling
                 vec2 gUV1 = vWPos.xz * 0.068;
                 vec2 gUV2 = vec2(vWPos.x * 0.023 + vWPos.z * 0.017, -vWPos.x * 0.017 + vWPos.z * 0.023);
                 vec3 grassFine = texture2D(uGrassMap, gUV1).rgb;
                 vec3 grassMacro = texture2D(uGrassMap, gUV2).rgb;
-                vec3 grassCol = mix(grassFine, grassMacro, 0.36);
-                // Sunlit warm-lime hilltops & rich cool-emerald valleys for painterly depth
-                float hillSun = smoothstep(-2.0, 32.0, vWPos.y);
-                grassCol *= mix(vec3(0.84, 0.96, 0.88), vec3(1.12, 1.08, 0.86), hillSun);
+                vec3 grassCol = mix(grassFine, grassMacro, 0.38);
+                // Rich sunlit warm-golden hill crests & deep cool-emerald shaded valleys
+                float hillSun = smoothstep(-2.0, 34.0, vWPos.y);
+                float cloudDapple = 0.94 + 0.06 * sin(vWPos.x * 0.025 + vWPos.z * 0.019);
+                grassCol *= mix(vec3(0.78, 0.94, 0.84), vec3(1.16, 1.10, 0.82), hillSun) * cloudDapple;
 
-                // Razor-sharp triplanar checkerboard stone on steep cliff faces!
+                // Chiseled triplanar checkerboard stone on steep cliff faces!
                 vec3 cliffX = texture2D(uCliffMap, vWPos.zy * 0.11).rgb;
                 vec3 cliffZ = texture2D(uCliffMap, vWPos.xy * 0.11).rgb;
                 vec3 cliffCol = (cliffX * nAbs.x + cliffZ * nAbs.z) / max(0.001, nAbs.x + nAbs.z);
 
-                // Warm golden beach sand with subtle wet shoreline darkening
+                // Warm golden beach sand with wet shoreline darkening
                 vec3 drySand = vec3(0.95, 0.86, 0.58);
-                vec3 wetSand = vec3(0.74, 0.62, 0.38);
+                vec3 wetSand = vec3(0.70, 0.58, 0.35);
                 vec3 sandCol = mix(wetSand, drySand, smoothstep(-5.8, -3.8, vWPos.y));
 
-                // Crisp grass-to-cliff transition with classic emerald moss overhang lip
+                // Crisp grass-to-cliff transition with classic dark-emerald moss overhang lip
                 float cliffMix = smoothstep(0.11, 0.18, slope);
                 float rimBand = smoothstep(0.08, 0.12, slope) * (1.0 - smoothstep(0.14, 0.20, slope));
                 vec3 baseCol = mix(grassCol, cliffCol, cliffMix);
-                baseCol = mix(baseCol, vec3(0.06, 0.48, 0.14), rimBand * 0.62);
+                baseCol = mix(baseCol, vec3(0.05, 0.44, 0.12), rimBand * 0.68);
 
                 float sandMix = 1.0 - smoothstep(-5.4, -3.7, vWPos.y);
                 diffuseColor.rgb *= mix(baseCol, sandCol, sandMix);`
@@ -394,47 +539,66 @@ export function buildGreenHillWorld(scene, textures) {
     terrainMesh.receiveShadow = true;
     root.add(terrainMesh);
 
-    // 2B. Instanced 3D Grass Tufts & Wildflowers across the massive island (still just 2 draw calls!)
-    const tuftGeo = new THREE.ConeGeometry(0.32, 1.05, 4);
-    tuftGeo.translate(0, 0.52, 0);
-    const tuftMat = new THREE.MeshStandardMaterial({ color: 0x35D64B, roughness: 0.72 });
-    const tuftCount = 1100;
-    const grassInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
-    const flowerGeo = new THREE.DodecahedronGeometry(0.26, 0);
-    flowerGeo.translate(0, 0.42, 0);
-    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.5 });
-    const flowerCount = 380;
+    // 2B. 5,500+ Realistic Wind-Swaying 3-Blade 3D Grass Clumps + 460 Wildflowers (just 2 draw calls!)
+    const windUniforms = { uWindTime: { value: 0 } };
+    const grassClumpGeo = createGrassClumpGeometry();
+    const grassClumpMat = new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide
+    });
+    grassClumpMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWindTime = windUniforms.uWindTime;
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', `#include <common>\nuniform float uWindTime;`)
+            .replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+                float sway = sin(uWindTime * 2.2 + wp.x * 0.09 + wp.z * 0.07) * 0.24 * transformed.y;
+                float gust = cos(uWindTime * 1.4 + wp.x * 0.04 - wp.z * 0.05) * 0.12 * transformed.y;
+                transformed.x += sway;
+                transformed.z += gust;`
+            );
+    };
+
+    const tuftCount = 5500;
+    const grassInst = new THREE.InstancedMesh(grassClumpGeo, grassClumpMat, tuftCount);
+    const flowerGeo = new THREE.DodecahedronGeometry(0.28, 0);
+    flowerGeo.translate(0, 0.48, 0);
+    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.48 });
+    const flowerCount = 460;
     const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
     const dummy = new THREE.Object3D();
     const tmpCol = new THREE.Color();
     const flowerPalette = [0xFEF08A, 0xFFFFFF, 0x7DD3FC, 0xFDE047, 0xFDA4AF];
     let tIdx = 0;
     let fIdx = 0;
-    for (let i = 0; i < 3200 && (tIdx < tuftCount || fIdx < flowerCount); i++) {
+    for (let i = 0; i < 11000 && (tIdx < tuftCount || fIdx < flowerCount); i++) {
         const ang = i * 2.39996;
-        const rad = 14 + Math.sqrt(i / 3200) * (WORLD_RADIUS - 72);
+        // Denser lush grass near inner/mid hills, tapering gracefully toward the outer coast
+        const rad = 10 + Math.pow(i / 11000, 0.58) * (WORLD_RADIUS - 65);
         const gx = Math.cos(ang) * rad;
         const gz = Math.sin(ang) * rad;
-        if (Math.abs(gx) < 9 && gz < 280 && gz > -380) continue;
+        if (Math.abs(gx) < 7.5 && gz < 260 && gz > -360) continue; // Keep speedway center line crisp
         const gy = getGreenHillHeight(gx, gz);
         if (gy < -1.2) continue;
         const n = getGreenHillNormal(gx, gz);
-        if (n.y < 0.90) continue;
+        if (n.y < 0.89) continue;
 
         if (tIdx < tuftCount && i % 2 === 0) {
-            dummy.position.set(gx, gy - 0.08, gz);
-            dummy.rotation.set(Math.sin(i) * 0.14, i * 1.1, Math.cos(i) * 0.14);
-            const s = 0.8 + (i % 5) * 0.2;
+            dummy.position.set(gx, gy - 0.12, gz);
+            dummy.rotation.set(0, (i * 1.618) % (Math.PI * 2), 0);
+            const s = 0.85 + (i % 6) * 0.16;
             dummy.scale.set(s * 1.15, s, s * 1.15);
             dummy.updateMatrix();
             grassInst.setMatrixAt(tIdx, dummy.matrix);
-            tmpCol.setHSL(0.32 + (i % 7) * 0.008, 0.74, 0.44 + (i % 4) * 0.04);
+            tmpCol.setHSL(0.31 + (i % 7) * 0.007, 0.72, 0.52 + (i % 5) * 0.03);
             grassInst.setColorAt(tIdx, tmpCol);
             tIdx++;
-        } else if (fIdx < flowerCount && i % 5 === 1) {
+        } else if (fIdx < flowerCount && i % 17 === 3) {
             dummy.position.set(gx, gy - 0.04, gz);
             dummy.rotation.set(0, i * 0.8, 0);
-            const s = 0.8 + (i % 4) * 0.18;
+            const s = 0.78 + (i % 4) * 0.18;
             dummy.scale.setScalar(s);
             dummy.updateMatrix();
             flowerInst.setMatrixAt(fIdx, dummy.matrix);
@@ -451,16 +615,67 @@ export function buildGreenHillWorld(scene, textures) {
     if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
     root.add(grassInst, flowerInst);
 
-    // 3. Expansive Shimmering Turquoise Tropical Ocean
-    const ocean = new THREE.Mesh(
-        new THREE.PlaneGeometry(3600, 3600),
-        new THREE.MeshStandardMaterial({
-            map: textures.water,
-            color: 0x38C6F8,
-            roughness: 0.18,
-            metalness: 0.18
-        })
-    );
+    // 3. Custom GLSL Shimmering Tropical Ocean (animated dual-layer ripples + sun glints + Fresnel sky!)
+    const oceanUniforms = {
+        uTime: { value: 0 },
+        uWaterMap: { value: textures.water },
+        uSunDir: { value: sunDir.clone() }
+    };
+    const oceanMat = new THREE.ShaderMaterial({
+        uniforms: oceanUniforms,
+        vertexShader: `
+            varying vec3 vWPos;
+            void main() {
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWPos = wp.xyz;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+        `,
+        fragmentShader: `
+            uniform float uTime;
+            uniform sampler2D uWaterMap;
+            uniform vec3 uSunDir;
+            varying vec3 vWPos;
+            void main() {
+                vec2 uv1 = vWPos.xz * 0.014 + vec2(uTime * 0.022, uTime * 0.015);
+                vec2 uv2 = vWPos.xz * 0.023 - vec2(uTime * 0.016, uTime * 0.024);
+                vec3 c1 = texture2D(uWaterMap, uv1).rgb;
+                vec3 c2 = texture2D(uWaterMap, uv2).rgb;
+                float caustic = (c1.b + c2.b) * 0.5;
+
+                // Animated wave normal for sparkling sunlight reflection!
+                float wx = sin(vWPos.x * 0.14 + uTime * 1.9) * cos(vWPos.z * 0.11 - uTime * 1.4);
+                float wz = cos(vWPos.x * 0.12 - uTime * 1.6) * sin(vWPos.z * 0.15 + uTime * 1.7);
+                vec3 N = normalize(vec3(wx * 0.11, 1.0, wz * 0.11));
+                vec3 V = normalize(cameraPosition - vWPos);
+                float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+
+                // Shallow coastal turquoise -> deep ocean sapphire
+                float dist = length(vWPos.xz);
+                float deepT = smoothstep(520.0, 1250.0, dist);
+                vec3 shallowCol = vec3(0.06, 0.72, 0.88);
+                vec3 deepCol = vec3(0.03, 0.32, 0.68);
+                vec3 skyRefl = vec3(0.56, 0.86, 1.0);
+
+                vec3 col = mix(shallowCol, deepCol, deepT);
+                col += vec3(0.18, 0.34, 0.36) * smoothstep(0.62, 0.96, caustic) * (1.0 - deepT * 0.5);
+                col = mix(col, skyRefl, fresnel * 0.52);
+
+                // Sparkling sun specular glints dancing on the waves!
+                vec3 H = normalize(uSunDir + V);
+                float spec = pow(max(dot(N, H), 0.0), 96.0);
+                col += vec3(1.0, 0.98, 0.86) * spec * 1.35;
+
+                // Soft coastal horizon mist matching scene fog
+                float camDist = length(cameraPosition - vWPos);
+                float fogFactor = 1.0 - exp(-pow(camDist * 0.00042, 2.0));
+                col = mix(col, vec3(0.588, 0.878, 1.0), clamp(fogFactor, 0.0, 1.0));
+
+                gl_FragColor = vec4(col, 1.0);
+            }
+        `
+    });
+    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), oceanMat);
     ocean.rotation.x = -Math.PI / 2;
     ocean.position.y = -6.2;
     root.add(ocean);
@@ -987,6 +1202,23 @@ export function buildGreenHillWorld(scene, textures) {
         }
     }
 
+    // 11B. 36 Lush Broadleaf Tropical Island Trees dotting hills & valleys for rich forest variety!
+    for (let i = 0; i < 42; i++) {
+        const ang = i * 2.39996 + 0.55;
+        const rad = 36 + Math.pow(i / 42, 0.62) * (WORLD_RADIUS - 140);
+        const tx = Math.cos(ang) * rad;
+        const tz = Math.sin(ang) * rad;
+        if (Math.abs(tx) < 28 && tz < 290 && tz > -385) continue;
+        const ty = getGreenHillHeight(tx, tz);
+        if (ty < 0.5) continue;
+        const n = getGreenHillNormal(tx, tz);
+        if (n.y < 0.88) continue;
+        const tree = createIslandTree(textures, 1.05 + (i % 3) * 0.25);
+        tree.position.set(tx, ty - 0.35, tz);
+        tree.rotation.y = i * 1.4;
+        root.add(tree);
+    }
+
     // 12. Ornate SA2-Style CHAO GARDEN WARP ARCHWAY right beside spawn at (18, groundY, 10)
     const portalPos = new THREE.Vector3(18, getGreenHillHeight(18, 10), 10);
     const portalGroup = new THREE.Group();
@@ -1049,8 +1281,8 @@ export function buildGreenHillWorld(scene, textures) {
                 sun.target.position.set(playerPos.x, playerPos.y, playerPos.z);
                 sun.position.set(playerPos.x + 85, playerPos.y + 130, playerPos.z + 65);
             }
-            ocean.material.map.offset.x = time * 0.018;
-            ocean.material.map.offset.y = time * 0.012;
+            windUniforms.uWindTime.value = time;
+            oceanUniforms.uTime.value = time;
             portalRing.rotation.z = time * 1.4;
             portalDisc.material.opacity = 0.45 + Math.sin(time * 3.5) * 0.18;
 

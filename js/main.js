@@ -25,7 +25,7 @@ const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.58;
 pmremGenerator.dispose();
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 2200);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 3500);
 const textures = createTextures();
 const audio = new SoundEngine();
 
@@ -617,7 +617,7 @@ async function switchWorld(targetMode) {
 
     if (currentMode === 'greenhill') {
         scene.background = new THREE.Color(0x2898F8);
-        scene.fog = new THREE.FogExp2(0x88DAFF, 0.00085);
+        scene.fog = new THREE.FogExp2(0x96E0FF, 0.00042);
         player.pos.set(0, greenHill.getHeight(0, 12), 12);
         player.yaw = Math.PI;
         cam.yaw = 0;

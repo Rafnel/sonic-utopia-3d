@@ -1,29 +1,28 @@
 import * as THREE from 'three';
 
-function makeCanvasTexture(size, drawFn, repeatX = 1, repeatY = 1) {
+function makeCanvasTexture(sizeW, sizeH, drawFn, repeatX = 1, repeatY = 1, isColor = true) {
     const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = sizeW;
+    canvas.height = sizeH;
     const ctx = canvas.getContext('2d');
-    drawFn(ctx, size);
+    drawFn(ctx, sizeW, sizeH);
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     return tex;
 }
 
-// Deterministic pseudo-random helper so procedural textures look organic & seamless
 function hash2(i, salt = 0) {
     const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
     return x - Math.floor(x);
 }
 
 export function createTextures() {
-    // 1. Sculpted Green Hill Checkerboard Terracotta Stone (512x512, chiseled bevels & stone grain)
-    const checkerSoil = makeCanvasTexture(512, (ctx, s) => {
+    // 1. Sculpted Green Hill Checkerboard Terracotta Stone (512x512)
+    const checkerSoil = makeCanvasTexture(512, 512, (ctx, s) => {
         const tiles = 4;
         const step = s / tiles;
         for (let y = 0; y < tiles; y++) {
@@ -31,58 +30,71 @@ export function createTextures() {
                 const light = (x + y) % 2 === 0;
                 const ox = x * step;
                 const oy = y * step;
-                // Subtle warm gradient inside each stone block
                 const g = ctx.createLinearGradient(ox, oy, ox + step, oy + step);
                 if (light) {
                     g.addColorStop(0, '#E38A35');
-                    g.addColorStop(1, '#C4641B');
+                    g.addColorStop(1, '#BE5E18');
                 } else {
-                    g.addColorStop(0, '#994718');
-                    g.addColorStop(1, '#752F0C');
+                    g.addColorStop(0, '#964416');
+                    g.addColorStop(1, '#6F2B0A');
                 }
                 ctx.fillStyle = g;
                 ctx.fillRect(ox, oy, step, step);
 
-                // Subtle organic stone speckle grain
-                for (let p = 0; p < 55; p++) {
-                    const idx = (y * tiles + x) * 60 + p;
+                for (let p = 0; p < 70; p++) {
+                    const idx = (y * tiles + x) * 75 + p;
                     const px = ox + 8 + hash2(idx, 1) * (step - 16);
                     const py = oy + 8 + hash2(idx, 2) * (step - 16);
-                    const r = 1.5 + hash2(idx, 3) * 3.5;
-                    ctx.fillStyle = p % 2 === 0 ? 'rgba(255, 224, 178, 0.11)' : 'rgba(58, 22, 6, 0.14)';
+                    const r = 1.5 + hash2(idx, 3) * 3.8;
+                    ctx.fillStyle = p % 2 === 0 ? 'rgba(255, 224, 178, 0.13)' : 'rgba(48, 18, 4, 0.16)';
                     ctx.fillRect(px, py, r, r);
                 }
 
-                // Crisp sunlit top-left bevel
-                ctx.fillStyle = light ? '#F6B15C' : '#B85D26';
-                ctx.fillRect(ox + 2, oy + 2, step - 4, 7);
-                ctx.fillRect(ox + 2, oy + 2, 7, step - 4);
+                // Chiseled sunlit top-left bevel
+                ctx.fillStyle = light ? '#F8BA68' : '#BC6028';
+                ctx.fillRect(ox + 2, oy + 2, step - 4, 8);
+                ctx.fillRect(ox + 2, oy + 2, 8, step - 4);
 
-                // Deep shadow bottom-right bevel + dark mortar groove
-                ctx.fillStyle = light ? '#9E4B12' : '#521E07';
-                ctx.fillRect(ox + 2, oy + step - 9, step - 4, 7);
-                ctx.fillRect(ox + step - 9, oy + 2, 7, step - 4);
+                // Deep shadow bottom-right bevel + mortar groove
+                ctx.fillStyle = light ? '#964510' : '#4C1B06';
+                ctx.fillRect(ox + 2, oy + step - 10, step - 4, 8);
+                ctx.fillRect(ox + step - 10, oy + 2, 8, step - 4);
 
-                ctx.strokeStyle = 'rgba(42, 16, 4, 0.55)';
-                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(36, 12, 3, 0.62)';
+                ctx.lineWidth = 3.5;
                 ctx.strokeRect(ox + 1.5, oy + 1.5, step - 3, step - 3);
             }
         }
-    }, 1, 1);
+    }, 1, 1, true);
 
-    // 2. Lush Painterly Sonic Frontiers / Utopia Meadow Grass (512x512, seamless, NO harsh dash grid!)
-    const greenGrass = makeCanvasTexture(512, (ctx, s) => {
-        ctx.fillStyle = '#2FB83D';
+    // 1B. Matching Stone & Grass Bump Relief Map for tactile 3D surface shading
+    const grassBump = makeCanvasTexture(256, 256, (ctx, s) => {
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 650; i++) {
+            const x = hash2(i, 61) * s;
+            const y = hash2(i, 62) * s;
+            const r = 2 + hash2(i, 63) * 8;
+            const v = 90 + Math.floor(hash2(i, 64) * 85);
+            ctx.fillStyle = `rgba(${v},${v},${v},0.32)`;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }, 14, 14, false);
+
+    // 2. Lush Painterly Sonic Frontiers / Breath of the Wild Meadow Grass (512x512)
+    const greenGrass = makeCanvasTexture(512, 512, (ctx, s) => {
+        ctx.fillStyle = '#2CAD39';
         ctx.fillRect(0, 0, s, s);
 
-        // Soft seamless multi-tone sunlit meadow patches (wrapped at edges for zero seams)
-        for (let i = 0; i < 65; i++) {
+        for (let i = 0; i < 75; i++) {
             const cx = hash2(i, 11) * s;
             const cy = hash2(i, 12) * s;
-            const rad = 36 + hash2(i, 13) * 68;
+            const rad = 34 + hash2(i, 13) * 68;
             const bright = i % 2 === 0;
-            const col0 = bright ? 'rgba(128, 238, 86, 0.22)' : 'rgba(22, 136, 42, 0.20)';
-            const col1 = bright ? 'rgba(128, 238, 86, 0.0)' : 'rgba(22, 136, 42, 0.0)';
+            const col0 = bright ? 'rgba(126, 232, 82, 0.24)' : 'rgba(18, 124, 38, 0.24)';
+            const col1 = bright ? 'rgba(126, 232, 82, 0.0)' : 'rgba(18, 124, 38, 0.0)';
             for (const dx of [-s, 0, s]) {
                 for (const dy of [-s, 0, s]) {
                     const grad = ctx.createRadialGradient(cx + dx, cy + dy, 2, cx + dx, cy + dy, rad);
@@ -96,26 +108,26 @@ export function createTextures() {
             }
         }
 
-        // Delicate, soft organic grass wisps & subtle clover clusters
-        for (let i = 0; i < 900; i++) {
+        // Delicate organic sunlit blades & tiny meadow clover detail
+        for (let i = 0; i < 1100; i++) {
             const x = hash2(i, 21) * s;
             const y = hash2(i, 22) * s;
             const len = 5 + hash2(i, 23) * 8;
             const lean = (hash2(i, 24) - 0.5) * 4;
             ctx.strokeStyle =
-                i % 3 === 0 ? 'rgba(164, 248, 110, 0.26)' :
-                i % 3 === 1 ? 'rgba(18, 122, 36, 0.24)' :
-                              'rgba(78, 210, 74, 0.25)';
-            ctx.lineWidth = 1.6;
+                i % 3 === 0 ? 'rgba(164, 248, 108, 0.28)' :
+                i % 3 === 1 ? 'rgba(16, 110, 32, 0.28)' :
+                              'rgba(74, 204, 70, 0.26)';
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.moveTo(x, y);
             ctx.lineTo(x + lean, y - len);
             ctx.stroke();
         }
-    }, 1, 1);
+    }, 1, 1, true);
 
     // 3. Chao Garden Soft Sunlit Meadow Grass (512x512)
-    const chaoGrass = makeCanvasTexture(512, (ctx, s) => {
+    const chaoGrass = makeCanvasTexture(512, 512, (ctx, s) => {
         ctx.fillStyle = '#5AD45A';
         ctx.fillRect(0, 0, s, s);
         for (let i = 0; i < 48; i++) {
@@ -131,16 +143,10 @@ export function createTextures() {
             ctx.arc(cx, cy, rad, 0, Math.PI * 2);
             ctx.fill();
         }
-        for (let i = 0; i < 420; i++) {
-            const x = hash2(i, 35) * s;
-            const y = hash2(i, 36) * s;
-            ctx.fillStyle = i % 4 === 0 ? 'rgba(255, 250, 190, 0.32)' : 'rgba(42, 152, 52, 0.22)';
-            ctx.fillRect(x, y, 3, 5);
-        }
-    }, 10, 10);
+    }, 10, 10, true);
 
-    // 4. Glowing Speed Dash Panel (red/yellow/white high-contrast chevrons)
-    const dashPanel = makeCanvasTexture(256, (ctx, s) => {
+    // 4. Glowing Speed Dash Panel
+    const dashPanel = makeCanvasTexture(256, 256, (ctx, s) => {
         ctx.fillStyle = '#182234';
         ctx.fillRect(0, 0, s, s);
         ctx.fillStyle = '#FACC15';
@@ -159,53 +165,135 @@ export function createTextures() {
             ctx.closePath();
             ctx.fill();
         }
-    }, 1, 1);
+    }, 1, 1, true);
 
     // 5. Shimmering Tropical Turquoise Ocean Caustics (512x512)
-    const water = makeCanvasTexture(512, (ctx, s) => {
+    const water = makeCanvasTexture(512, 512, (ctx, s) => {
         const g = ctx.createLinearGradient(0, 0, s, s);
-        g.addColorStop(0, '#0BA5D0');
-        g.addColorStop(0.5, '#19BCE0');
-        g.addColorStop(1, '#0BA5D0');
+        g.addColorStop(0, '#099AC8');
+        g.addColorStop(0.5, '#18BAE0');
+        g.addColorStop(1, '#099AC8');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, s, s);
-
-        // Soft glowing sunlit caustic cells
-        for (let i = 0; i < 42; i++) {
+        for (let i = 0; i < 48; i++) {
             const cx = hash2(i, 41) * s;
             const cy = hash2(i, 42) * s;
-            const rx = 28 + hash2(i, 43) * 44;
-            const ry = 12 + hash2(i, 44) * 20;
+            const rx = 26 + hash2(i, 43) * 44;
+            const ry = 10 + hash2(i, 44) * 18;
             const rot = hash2(i, 45) * Math.PI;
-            ctx.strokeStyle = i % 3 === 0 ? 'rgba(235, 254, 255, 0.36)' : 'rgba(155, 242, 255, 0.24)';
+            ctx.strokeStyle = i % 3 === 0 ? 'rgba(235, 254, 255, 0.36)' : 'rgba(155, 242, 255, 0.22)';
             ctx.lineWidth = 3;
             ctx.beginPath();
             ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2);
             ctx.stroke();
         }
-    }, 22, 22);
+    }, 22, 22, true);
 
-    // 6. Layered Tropical Palm Bark (256x256, warm sunlit bark rings)
-    const palmBark = makeCanvasTexture(256, (ctx, s) => {
-        ctx.fillStyle = '#8F4D1E';
+    // 6. Layered Tropical Palm Bark (256x256)
+    const palmBark = makeCanvasTexture(256, 256, (ctx, s) => {
+        ctx.fillStyle = '#8A481B';
         ctx.fillRect(0, 0, s, s);
-        for (let y = 0; y < s; y += 24) {
-            const g = ctx.createLinearGradient(0, y, 0, y + 24);
-            g.addColorStop(0, '#C77E3F');
-            g.addColorStop(0.35, '#9A5422');
-            g.addColorStop(0.85, '#6C3510');
-            g.addColorStop(1, '#542609');
+        for (let y = 0; y < s; y += 20) {
+            const g = ctx.createLinearGradient(0, y, 0, y + 20);
+            g.addColorStop(0, '#C87F40');
+            g.addColorStop(0.35, '#965020');
+            g.addColorStop(0.82, '#642F0D');
+            g.addColorStop(1, '#4B2007');
             ctx.fillStyle = g;
-            ctx.fillRect(0, y, s, 24);
+            ctx.fillRect(0, y, s, 20);
         }
-        // Subtle vertical bark fibers
-        for (let i = 0; i < 90; i++) {
+        for (let i = 0; i < 120; i++) {
             const x = hash2(i, 51) * s;
             const y = hash2(i, 52) * s;
-            ctx.fillStyle = i % 2 === 0 ? 'rgba(245, 195, 130, 0.14)' : 'rgba(48, 20, 4, 0.18)';
-            ctx.fillRect(x, y, 2, 16);
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(245, 195, 130, 0.16)' : 'rgba(42, 16, 4, 0.22)';
+            ctx.fillRect(x, y, 2, 14);
         }
-    }, 1, 4);
+    }, 1, 5, true);
 
-    return { checkerSoil, greenGrass, chaoGrass, dashPanel, water, palmBark };
+    // 7. REALISTIC ALPHA-MASKED FEATHERED PALM FROND TEXTURE (256x512, individual serrated leaflets!)
+    const palmFrond = makeCanvasTexture(256, 512, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        const cx = w * 0.5;
+
+        // Draw 28 pairs of individual slender arching tropical palm leaflets along the central stem
+        const pairs = 28;
+        for (let i = 0; i < pairs; i++) {
+            const t = i / (pairs - 1); // 0 = base (bottom), 1 = tip (top)
+            const y = h - 18 - t * (h - 36);
+            const env = Math.sin(Math.pow(t, 0.62) * Math.PI);
+            const leafLen = (24 + env * 100);
+            const leafW = 7 + env * 5;
+            const tipDroop = 16 + t * 24;
+
+            for (const side of [-1, 1]) {
+                const grad = ctx.createLinearGradient(cx, y, cx + side * leafLen, y - tipDroop);
+                grad.addColorStop(0, '#146E24');
+                grad.addColorStop(0.45, '#25A83A');
+                grad.addColorStop(0.85, '#58D646');
+                grad.addColorStop(1, '#92EC5A');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(cx, y + leafW * 0.35);
+                ctx.quadraticCurveTo(
+                    cx + side * leafLen * 0.52, y - tipDroop * 0.45 - leafW * 0.6,
+                    cx + side * leafLen, y - tipDroop
+                );
+                ctx.quadraticCurveTo(
+                    cx + side * leafLen * 0.52, y - tipDroop * 0.25 + leafW * 0.45,
+                    cx, y - leafW * 0.25
+                );
+                ctx.closePath();
+                ctx.fill();
+            }
+        }
+
+        // Central woody sunlit midrib stem
+        const ribGrad = ctx.createLinearGradient(0, h, 0, 0);
+        ribGrad.addColorStop(0, '#785A1E');
+        ribGrad.addColorStop(0.3, '#589C2A');
+        ribGrad.addColorStop(1, '#84D844');
+        ctx.strokeStyle = ribGrad;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(cx, h);
+        ctx.lineTo(cx, 14);
+        ctx.stroke();
+    }, 1, 1, true);
+    palmFrond.wrapS = THREE.ClampToEdgeWrapping;
+    palmFrond.wrapT = THREE.ClampToEdgeWrapping;
+
+    // 8. REALISTIC ALPHA-MASKED LEAFY CANOPY CLUSTER TEXTURE (256x256 for lush island broadleaf trees!)
+    const leafCluster = makeCanvasTexture(256, 256, (ctx, s) => {
+        ctx.clearRect(0, 0, s, s);
+        for (let i = 0; i < 62; i++) {
+            const ang = hash2(i, 71) * Math.PI * 2;
+            const dist = Math.sqrt(hash2(i, 72)) * (s * 0.34);
+            const lx = s * 0.5 + Math.cos(ang) * dist;
+            const ly = s * 0.5 + Math.sin(ang) * dist;
+            const rx = 14 + hash2(i, 73) * 16;
+            const ry = 9 + hash2(i, 74) * 10;
+            const rot = hash2(i, 75) * Math.PI;
+            const shade = hash2(i, 76);
+            ctx.fillStyle =
+                shade > 0.66 ? '#54CF48' :
+                shade > 0.33 ? '#29A438' : '#167527';
+            ctx.beginPath();
+            ctx.ellipse(lx, ly, rx, ry, rot, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }, 1, 1, true);
+    leafCluster.wrapS = THREE.ClampToEdgeWrapping;
+    leafCluster.wrapT = THREE.ClampToEdgeWrapping;
+
+    return {
+        checkerSoil,
+        grassBump,
+        greenGrass,
+        chaoGrass,
+        dashPanel,
+        water,
+        palmBark,
+        palmFrond,
+        leafCluster
+    };
 }
