@@ -581,13 +581,16 @@ export function buildGreenHillWorld(scene, textures) {
                         pos.y -= push * 0.35;
                     }` : ''}
 
-                    float dIn = ${fadeInEnd > 0 ? `smoothstep(${fadeInStart.toFixed(1)}, ${fadeInEnd.toFixed(1)}, dPlayer)` : '1.0'};
-                    float dOut = 1.0 - smoothstep(${fadeOutStart.toFixed(1)}, ${fadeOutEnd.toFixed(1)}, dPlayer);
+                    float clumpRand = fract(sin(dot(worldBase.xz, vec2(12.9898, 78.233))) * 43758.5453);
+                    float dJitter = dPlayer + (clumpRand - 0.5) * 32.0;
+
+                    float dIn = ${fadeInEnd > 0 ? `smoothstep(${fadeInStart.toFixed(1)}, ${fadeInEnd.toFixed(1)}, dJitter)` : '1.0'};
+                    float dOut = 1.0 - smoothstep(${fadeOutStart.toFixed(1)}, ${fadeOutEnd.toFixed(1)}, dJitter);
                     float dFade = dIn * dOut;
                     pos *= dFade;
                     vDistFade = dFade;
 
-                    vShade = 0.86 + 0.24 * fract(sin(dot(worldBase.xz, vec2(12.9898, 78.233))) * 43758.5453);
+                    vShade = 0.86 + 0.24 * clumpRand;
 
                     vec4 worldPos = modelMatrix * instanceMatrix * vec4(pos, 1.0);
                     vWorldPos = worldPos.xyz;
@@ -637,9 +640,9 @@ export function buildGreenHillWorld(scene, textures) {
         });
     }
 
-    const nearGrassMat    = makeGrassMaterial(0, 0, 82, 105, true);
-    const midGrassMat     = makeGrassMaterial(74, 96, 192, 220, false);
-    const horizonGrassMat = makeGrassMaterial(178, 208, 315, 355, false);
+    const nearGrassMat    = makeGrassMaterial(0,   0,   128, 168, true);
+    const midGrassMat     = makeGrassMaterial(114, 154, 228, 278, false);
+    const horizonGrassMat = makeGrassMaterial(215, 260, 365, 425, false);
 
     const gDummy = new THREE.Object3D();
     function createGrassTier(chunkSize, tuftsPerChunk, gridSpan, scaleMult, mat) {
@@ -724,9 +727,9 @@ export function buildGreenHillWorld(scene, textures) {
         };
     }
 
-    const updateNearGrass    = createGrassTier(34,  480, 6, 1.0,  nearGrassMat);
-    const updateMidGrass     = createGrassTier(68,  360, 6, 1.35, midGrassMat);
-    const updateHorizonGrass = createGrassTier(112, 300, 6, 1.85, horizonGrassMat);
+    const updateNearGrass    = createGrassTier(38,  520, 8, 1.00, nearGrassMat);
+    const updateMidGrass     = createGrassTier(66,  440, 8, 1.14, midGrassMat);
+    const updateHorizonGrass = createGrassTier(128, 360, 6, 1.48, horizonGrassMat);
     function updateGrassChunks(px, pz) {
         updateNearGrass(px, pz);
         updateMidGrass(px, pz);
