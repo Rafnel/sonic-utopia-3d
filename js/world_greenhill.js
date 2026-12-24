@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { Sky } from 'three/addons/objects/Sky.js';
 
 // ============================================================================
 // GREEN HILL ZONE 3D OPEN-WORLD SANDBOX (SONIC UTOPIA STYLE)
@@ -389,47 +388,58 @@ export function buildGreenHillWorld(scene, textures) {
     const root = new THREE.Group();
     scene.add(root);
 
-    // 1. Physical Rayleigh + Mie Atmospheric Scattering Sky & Wide Draw Distance Fog
-    scene.background = new THREE.Color(0x38A0F8);
-    scene.fog = new THREE.FogExp2(0x9AE0FF, 0.00038);
+    // 1. Linear-Calibrated Rayleigh + Mie Atmospheric Scattering Sky & Crisp Horizon Fog
+    scene.background = new THREE.Color(0x1E86F8);
+    scene.fog = new THREE.FogExp2(0x8CD8FF, 0.00038);
 
     const sunDir = new THREE.Vector3(85, 130, 65).normalize();
-    const sky = new Sky();
-    sky.scale.setScalar(4500);
-    const skyUniforms = sky.material.uniforms;
-    skyUniforms['turbidity'].value = 2.6;
-    skyUniforms['rayleigh'].value = 1.35;
-    skyUniforms['mieCoefficient'].value = 0.004;
-    skyUniforms['mieDirectionalG'].value = 0.82;
-    skyUniforms['sunPosition'].value.copy(sunDir);
-    root.add(sky);
+    const skyMat = new THREE.ShaderMaterial({
+        uniforms: {
+            uSunDir: { value: sunDir.clone() }
+        },
+        vertexShader: `
+            varying vec3 vWorldDir;
+            void main() {
+                vWorldDir = normalize(position);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: `
+            uniform vec3 uSunDir;
+            varying vec3 vWorldDir;
+            void main() {
+                vec3 dir = normalize(vWorldDir);
+                float h = clamp(dir.y, 0.0, 1.0);
+                // Rich Sonic coastal Rayleigh gradient (sRGB -> linearized for ACES OutputPass)
+                vec3 zenith  = vec3(0.04, 0.28, 0.78);
+                vec3 midSky  = vec3(0.14, 0.56, 0.96);
+                vec3 horizon = vec3(0.58, 0.86, 1.00);
+                vec3 srgbSky = mix(horizon, midSky, pow(h, 0.45));
+                srgbSky = mix(srgbSky, zenith, smoothstep(0.22, 0.85, h));
 
-    // Warm Golden Sun Halo Sprite (interacts softly with HDR UnrealBloom)
-    const sunHaloCanvas = document.createElement('canvas');
-    sunHaloCanvas.width = 128;
-    sunHaloCanvas.height = 128;
-    const hctx = sunHaloCanvas.getContext('2d');
-    const hgrad = hctx.createRadialGradient(64, 64, 4, 64, 64, 64);
-    hgrad.addColorStop(0, 'rgba(255, 250, 225, 0.82)');
-    hgrad.addColorStop(0.32, 'rgba(255, 232, 165, 0.30)');
-    hgrad.addColorStop(1, 'rgba(255, 220, 140, 0.0)');
-    hctx.fillStyle = hgrad;
-    hctx.fillRect(0, 0, 128, 128);
-    const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: new THREE.CanvasTexture(sunHaloCanvas),
-        transparent: true,
-        blending: THREE.AdditiveBlending,
+                // Linearize sky so OutputPass produces rich deep azure without whiteout
+                vec3 col = pow(max(srgbSky, 0.0), vec3(2.2));
+
+                // Physical Mie forward-scattering golden aura + selective HDR sun core (only sun core > 1.08 blooms!)
+                float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+                float mieGlow = pow(sunDot, 16.0) * 0.24 + pow(sunDot, 140.0) * 0.55;
+                float sunDisc = smoothstep(0.9982, 0.9993, sunDot);
+                col += vec3(1.0, 0.88, 0.62) * mieGlow + vec3(2.2, 2.0, 1.55) * sunDisc;
+
+                gl_FragColor = vec4(col, 1.0);
+            }
+        `,
+        side: THREE.BackSide,
         depthWrite: false,
         fog: false
-    }));
-    sunHalo.position.copy(sunDir).multiplyScalar(2100);
-    sunHalo.scale.set(600, 600, 1);
-    root.add(sunHalo);
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(3200, 32, 20), skyMat);
+    root.add(skyDome);
 
-    const hemi = new THREE.HemisphereLight(0xC8EEFF, 0x22682C, 1.05);
+    const hemi = new THREE.HemisphereLight(0xB8E6FF, 0x1E6228, 0.95);
     root.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xFFF6DC, 1.72);
+    const sun = new THREE.DirectionalLight(0xFFF6DC, 1.65);
     sun.position.set(120, 180, 90);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -445,7 +455,7 @@ export function buildGreenHillWorld(scene, textures) {
     root.add(sun);
     root.add(sun.target);
 
-    const fillLight = new THREE.DirectionalLight(0xA6DCFF, 0.55);
+    const fillLight = new THREE.DirectionalLight(0x9CD6FF, 0.48);
     fillLight.position.set(-100, 85, -110);
     root.add(fillLight);
 
@@ -496,11 +506,11 @@ export function buildGreenHillWorld(scene, textures) {
                 // Drifting real-time cloud shadow projection sweeping across the island!
                 vec2 cPos = vWPos.xz * 0.011 + vec2(uTime * 0.032, uTime * 0.018);
                 float cWave = sin(cPos.x) * cos(cPos.y) + 0.5 * sin(cPos.x * 2.1 - cPos.y * 1.7 + 1.3);
-                float cloudShadow = mix(0.76, 1.05, smoothstep(-0.35, 0.65, cWave));
+                float cloudShadow = mix(0.64, 1.06, smoothstep(-0.30, 0.60, cWave));
 
                 // Rich sunlit warm-golden hill crests & deep cool-emerald shaded valleys
                 float hillSun = smoothstep(-2.0, 34.0, vWPos.y);
-                grassCol *= mix(vec3(0.78, 0.94, 0.84), vec3(1.16, 1.10, 0.82), hillSun);
+                grassCol *= mix(vec3(0.76, 0.92, 0.82), vec3(1.12, 1.06, 0.80), hillSun);
 
                 // Chiseled triplanar checkerboard stone on steep cliff faces!
                 vec3 cliffX = texture2D(uCliffMap, vWPos.zy * 0.11).rgb;
@@ -508,8 +518,8 @@ export function buildGreenHillWorld(scene, textures) {
                 vec3 cliffCol = (cliffX * nAbs.x + cliffZ * nAbs.z) / max(0.001, nAbs.x + nAbs.z);
 
                 // Warm golden beach sand with wet shoreline darkening & sheen
-                vec3 drySand = vec3(0.95, 0.86, 0.58);
-                vec3 wetSand = vec3(0.64, 0.52, 0.30);
+                vec3 drySand = vec3(0.92, 0.82, 0.54);
+                vec3 wetSand = vec3(0.60, 0.48, 0.28);
                 float wetT = smoothstep(-5.8, -3.8, vWPos.y);
                 vec3 sandCol = mix(wetSand, drySand, wetT);
 
@@ -517,7 +527,7 @@ export function buildGreenHillWorld(scene, textures) {
                 float cliffMix = smoothstep(0.11, 0.18, slope);
                 float rimBand = smoothstep(0.08, 0.12, slope) * (1.0 - smoothstep(0.14, 0.20, slope));
                 vec3 baseCol = mix(grassCol, cliffCol, cliffMix);
-                baseCol = mix(baseCol, vec3(0.05, 0.44, 0.12), rimBand * 0.68);
+                baseCol = mix(baseCol, vec3(0.04, 0.40, 0.10), rimBand * 0.68);
 
                 float sandMix = 1.0 - smoothstep(-5.4, -3.7, vWPos.y);
                 diffuseColor.rgb *= mix(baseCol, sandCol, sandMix) * cloudShadow;`
@@ -577,7 +587,7 @@ export function buildGreenHillWorld(scene, textures) {
                     pos *= dFade;
                     vDistFade = dFade;
 
-                    vShade = 0.88 + 0.24 * fract(sin(dot(worldBase.xz, vec2(12.9898, 78.233))) * 43758.5453);
+                    vShade = 0.86 + 0.24 * fract(sin(dot(worldBase.xz, vec2(12.9898, 78.233))) * 43758.5453);
 
                     vec4 worldPos = modelMatrix * instanceMatrix * vec4(pos, 1.0);
                     vWorldPos = worldPos.xyz;
@@ -593,29 +603,31 @@ export function buildGreenHillWorld(scene, textures) {
                 varying vec3 vWorldPos;
                 void main() {
                     if (vDistFade < 0.02) discard;
-                    vec3 rootCol = vec3(0.14, 0.52, 0.18);
-                    vec3 midCol  = vec3(0.24, 0.74, 0.24);
-                    vec3 tipCol  = vec3(0.60, 0.96, 0.32);
-                    vec3 col = vHeight < 0.5
+                    vec3 rootCol = vec3(0.11, 0.44, 0.14);
+                    vec3 midCol  = vec3(0.19, 0.66, 0.19);
+                    vec3 tipCol  = vec3(0.48, 0.86, 0.24);
+                    vec3 srgbCol = vHeight < 0.5
                         ? mix(rootCol, midCol, vHeight * 2.0)
                         : mix(midCol, tipCol, (vHeight - 0.5) * 2.0);
 
                     // Synchronized drifting real-time cloud shadows matching terrain!
                     vec2 cPos = vWorldPos.xz * 0.011 + vec2(uWindTime * 0.032, uWindTime * 0.018);
                     float cWave = sin(cPos.x) * cos(cPos.y) + 0.5 * sin(cPos.x * 2.1 - cPos.y * 1.7 + 1.3);
-                    float cloudShadow = mix(0.76, 1.05, smoothstep(-0.35, 0.65, cWave));
+                    float cloudShadow = mix(0.64, 1.06, smoothstep(-0.30, 0.60, cWave));
 
                     // Subsurface scattering (SSS) warm backlit glow through upper grass tips
                     vec3 viewDir = normalize(cameraPosition - vWorldPos);
-                    float sss = pow(clamp(dot(-viewDir, uSunDir), 0.0, 1.0), 3.0) * vHeight * 0.42;
-                    col = col * vShade * cloudShadow + vec3(0.55, 0.92, 0.22) * sss * cloudShadow;
+                    float sss = pow(clamp(dot(-viewDir, uSunDir), 0.0, 1.0), 3.0) * vHeight * 0.34;
+                    srgbCol = srgbCol * vShade * cloudShadow + vec3(0.46, 0.80, 0.18) * sss * cloudShadow;
 
                     // Soft aerial perspective matching scene fog so distant horizon grass blends seamlessly
                     float camDist = length(cameraPosition - vWorldPos);
                     float fogFactor = 1.0 - exp(-pow(camDist * 0.00038, 2.0));
-                    col = mix(col, vec3(0.604, 0.878, 1.0), clamp(fogFactor, 0.0, 1.0));
+                    srgbCol = mix(srgbCol, vec3(0.549, 0.847, 1.0), clamp(fogFactor, 0.0, 1.0));
 
-                    gl_FragColor = vec4(col, 1.0);
+                    // Convert to linear space so EffectComposer OutputPass applies ACES + sRGB accurately!
+                    vec3 linCol = pow(max(srgbCol, 0.0), vec3(2.2));
+                    gl_FragColor = vec4(linCol, 1.0);
                 }
             `,
             side: THREE.DoubleSide
@@ -864,12 +876,6 @@ export function buildGreenHillWorld(scene, textures) {
                 col += vec3(0.24, 0.72, 0.82) * c * 0.45;
                 col = mix(col, skyRefl, fresnel * 0.58);
 
-                // Crisp golden sun specular glints dancing across wave crests
-                vec3 H = normalize(uSunDir + V);
-                float spec = pow(max(dot(N, H), 0.0), 120.0);
-                float broadSpec = pow(max(dot(N, H), 0.0), 18.0);
-                col += vec3(1.0, 0.98, 0.88) * spec * 1.85 + vec3(0.45, 0.82, 1.0) * broadSpec * 0.14;
-
                 // Animated white coastal surf foam near the island shoreline
                 float surfLine = smoothstep(635.0, 565.0, dist) * smoothstep(515.0, 565.0, dist);
                 float surfWave = sin(dist * 0.42 - uTime * 2.4 + noise(p * 0.05) * 3.5) * 0.5 + 0.5;
@@ -878,10 +884,17 @@ export function buildGreenHillWorld(scene, textures) {
 
                 // Soft coastal aerial perspective matching scene fog
                 float camDist = length(cameraPosition - vWPos);
-                float fogFactor = 1.0 - exp(-pow(camDist * 0.00042, 2.0));
-                col = mix(col, vec3(0.588, 0.878, 1.0), clamp(fogFactor, 0.0, 1.0));
+                float fogFactor = 1.0 - exp(-pow(camDist * 0.00038, 2.0));
+                col = mix(col, vec3(0.549, 0.847, 1.0), clamp(fogFactor, 0.0, 1.0));
 
-                gl_FragColor = vec4(col, 1.0);
+                // Convert to linear space for OutputPass, then add crisp HDR sun glints for subtle bloom!
+                vec3 linCol = pow(max(col, 0.0), vec3(2.2));
+                vec3 H = normalize(uSunDir + V);
+                float spec = pow(max(dot(N, H), 0.0), 120.0);
+                float broadSpec = pow(max(dot(N, H), 0.0), 18.0);
+                linCol += vec3(1.65, 1.55, 1.25) * spec + vec3(0.18, 0.55, 0.90) * broadSpec * 0.14;
+
+                gl_FragColor = vec4(linCol, 1.0);
             }
         `
     });

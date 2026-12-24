@@ -479,7 +479,8 @@ export function buildChaoGardenWorld(scene, textures) {
                 // Translucent crystal water that feathers softly right at the sandy edge
                 float alpha = mix(0.86, 0.48, edgeT) + foam * 0.25;
                 alpha *= 1.0 - smoothstep(14.3, 15.2, distCenter);
-                gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+                vec3 linCol = pow(max(col, 0.0), vec3(2.2));
+                gl_FragColor = vec4(linCol, clamp(alpha, 0.0, 0.96));
             }
         `,
         transparent: true,
@@ -595,7 +596,8 @@ export function buildChaoGardenWorld(scene, textures) {
                 float edgeTop = 1.0 - smoothstep(0.94, 1.0, vUv.y);
                 float alpha = edgeX * edgeTop * (0.72 + foam * 0.26);
 
-                gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+                vec3 linCol = pow(max(col, 0.0), vec3(2.2));
+                gl_FragColor = vec4(linCol, clamp(alpha, 0.0, 0.95));
             }
         `,
         transparent: true,

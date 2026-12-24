@@ -22,12 +22,12 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 0.98;
 
 const scene = new THREE.Scene();
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.62;
+scene.environmentIntensity = 0.58;
 pmremGenerator.dispose();
 const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 3800);
 
@@ -40,9 +40,9 @@ const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.28, // Subtle cinematic PS4 radiance (only true HDR brights glow!)
-    0.55,
-    0.92  // High threshold so normal grass & sky stay crisp while sun, glints, spinball & rings bloom!
+    0.22, // Crisp cinematic PS4 radiance without washing out daylight scenes
+    0.45,
+    1.08  // Strictly > 1.0 so only true HDR highlights (sun core, glints, spinball, rings) bloom!
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
