@@ -229,7 +229,6 @@ export function createSonicModel() {
                 auraUniforms.uBoost.value = boostAmt;
                 const s = state.homingActive ? 1.15 + Math.sin(time * 36) * 0.05 : 1.0;
                 outerAura.scale.setScalar(s);
-                softHalo.scale.setScalar(s);
                 return;
             }
 
