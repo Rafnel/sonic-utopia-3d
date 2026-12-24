@@ -90,21 +90,21 @@ function makeBlackMarketSignTexture() {
 
     // Golden Ring emblem on left
     ctx.strokeStyle = '#FACC15';
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 9;
     ctx.beginPath();
-    ctx.arc(68, 80, 30, 0, Math.PI * 2);
+    ctx.arc(54, 80, 24, 0, Math.PI * 2);
     ctx.stroke();
 
     // Crisp SA2 Black Market title
     ctx.fillStyle = '#FEF08A';
-    ctx.font = 'bold 46px system-ui, -apple-system, sans-serif';
+    ctx.font = 'bold 42px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('BLACK MARKET', 288, 66);
+    ctx.fillText('BLACK MARKET', 298, 64);
 
     ctx.fillStyle = '#7DD3FC';
-    ctx.font = 'bold 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText('CHAO EGGS • FRUITS • HATS', 288, 114);
+    ctx.font = 'bold 22px system-ui, -apple-system, sans-serif';
+    ctx.fillText('CHAO EGGS • FRUITS • HATS', 298, 114);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
