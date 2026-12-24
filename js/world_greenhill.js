@@ -84,52 +84,60 @@ export function getGreenHillNormal(x, z, out = new THREE.Vector3()) {
 function createPalmTree(textures, scale = 1) {
     const g = new THREE.Group();
     const trunkMat = new THREE.MeshStandardMaterial({ map: textures.palmBark, roughness: 0.85 });
-    const segs = 6;
+    const segs = 7;
     let curY = 0;
     let curX = 0;
     for (let i = 0; i < segs; i++) {
-        const rBot = (0.72 - i * 0.06) * scale;
-        const rTop = (0.64 - i * 0.06) * scale;
-        const segH = 2.2 * scale;
-        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 7), trunkMat);
+        const rBot = (0.7 - i * 0.055) * scale;
+        const rTop = (0.62 - i * 0.055) * scale;
+        const segH = 2.0 * scale;
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 8), trunkMat);
         mesh.position.set(curX, curY + segH * 0.5, 0);
-        mesh.rotation.z = -0.06 * i;
+        mesh.rotation.z = -0.055 * i;
         mesh.castShadow = true;
         g.add(mesh);
         curY += segH * 0.94;
-        curX += 0.16 * i * scale;
+        curX += 0.14 * i * scale;
     }
 
-    // Vibrant Green Hill arched palm fronds
+    // Lush drooping multi-segment tropical palm fronds (no stiff pyramid cones!)
     const frondMat = new THREE.MeshStandardMaterial({
-        color: 0x22C55E,
-        roughness: 0.6,
+        color: 0x1FB845,
+        roughness: 0.62,
         side: THREE.DoubleSide
     });
+    const frondGeo = new THREE.PlaneGeometry(1.45 * scale, 6.2 * scale, 2, 7);
+    const fPos = frondGeo.attributes.position;
+    for (let i = 0; i < fPos.count; i++) {
+        const x = fPos.getX(i);
+        const y = fPos.getY(i);
+        const t = (y + 3.1 * scale) / (6.2 * scale); // 0 at base -> 1 at tip
+        // Taper width cleanly into a pointed frond leaf
+        const widthFactor = Math.sin(Math.pow(t, 0.72) * Math.PI);
+        // Arch upward then droop gracefully downward!
+        const archZ = Math.sin(t * Math.PI * 0.85) * 1.45 * scale - t * t * 1.95 * scale;
+        // Slight V-fold along center rib
+        const vFold = Math.abs(x) * 0.25;
+        fPos.setXYZ(i, x * widthFactor, t * 6.2 * scale, archZ - vFold);
+    }
+    frondGeo.computeVertexNormals();
+
     const crown = new THREE.Group();
     crown.position.set(curX, curY, 0);
-    for (let i = 0; i < 7; i++) {
-        const ang = (i / 7) * Math.PI * 2;
-        const frond = new THREE.Group();
+    for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const frond = new THREE.Mesh(frondGeo, frondMat);
+        frond.rotation.order = 'YXZ';
         frond.rotation.y = ang;
-        const leaf1 = new THREE.Mesh(new THREE.ConeGeometry(1.15 * scale, 5.2 * scale, 4), frondMat);
-        leaf1.rotation.z = -Math.PI * 0.36;
-        leaf1.position.set(2.2 * scale, 0.5 * scale, 0);
-        leaf1.scale.set(1, 1, 0.25);
-        frond.add(leaf1);
-        const leaf2 = new THREE.Mesh(new THREE.ConeGeometry(0.9 * scale, 3.6 * scale, 4), frondMat);
-        leaf2.rotation.z = -Math.PI * 0.62;
-        leaf2.position.set(4.8 * scale, -0.35 * scale, 0);
-        leaf2.scale.set(1, 1, 0.25);
-        frond.add(leaf2);
+        frond.rotation.x = Math.PI * 0.44 + (i % 2) * 0.1;
+        frond.castShadow = true;
         crown.add(frond);
     }
-    // Coconuts!
-    const cocoMat = new THREE.MeshStandardMaterial({ color: 0x7C3F16, roughness: 0.7 });
+    const cocoMat = new THREE.MeshStandardMaterial({ color: 0x7C3F16, roughness: 0.72 });
     for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
-        const c = new THREE.Mesh(new THREE.SphereGeometry(0.45 * scale, 8, 8), cocoMat);
-        c.position.set(Math.cos(a) * 0.65 * scale, -0.45 * scale, Math.sin(a) * 0.65 * scale);
+        const c = new THREE.Mesh(new THREE.SphereGeometry(0.42 * scale, 8, 8), cocoMat);
+        c.position.set(Math.cos(a) * 0.62 * scale, -0.42 * scale, Math.sin(a) * 0.62 * scale);
         crown.add(c);
     }
     g.add(crown);
@@ -139,27 +147,27 @@ function createPalmTree(textures, scale = 1) {
 function createSunflower(scale = 1) {
     const g = new THREE.Group();
     const stem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18 * scale, 0.22 * scale, 3.6 * scale, 6),
-        new THREE.MeshStandardMaterial({ color: 0x16A34A })
+        new THREE.CylinderGeometry(0.16 * scale, 0.2 * scale, 3.4 * scale, 6),
+        new THREE.MeshStandardMaterial({ color: 0x16A34A, roughness: 0.7 })
     );
-    stem.position.y = 1.8 * scale;
+    stem.position.y = 1.7 * scale;
     g.add(stem);
 
     const head = new THREE.Group();
-    head.position.y = 3.7 * scale;
+    head.position.y = 3.5 * scale;
     const center = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.8 * scale, 0.8 * scale, 0.35 * scale, 10),
-        new THREE.MeshStandardMaterial({ color: 0x78350F })
+        new THREE.CylinderGeometry(0.75 * scale, 0.75 * scale, 0.32 * scale, 12),
+        new THREE.MeshStandardMaterial({ color: 0x78350F, roughness: 0.75 })
     );
     center.rotation.x = Math.PI / 2;
     head.add(center);
 
-    const petalMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0x422006 });
-    for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const p = new THREE.Mesh(new THREE.SphereGeometry(0.45 * scale, 6, 6), petalMat);
-        p.scale.set(1, 1, 0.4);
-        p.position.set(Math.cos(a) * 1.05 * scale, Math.sin(a) * 1.05 * scale, 0);
+    const petalMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0x422006, roughness: 0.5 });
+    for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.4 * scale, 6, 6), petalMat);
+        p.scale.set(1, 1, 0.35);
+        p.position.set(Math.cos(a) * 0.98 * scale, Math.sin(a) * 0.98 * scale, 0);
         head.add(p);
     }
     g.add(head);
@@ -169,8 +177,8 @@ function createSunflower(scale = 1) {
 function createMotobug() {
     const g = new THREE.Group();
     const shell = new THREE.Mesh(
-        new THREE.SphereGeometry(1.4, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
-        new THREE.MeshStandardMaterial({ color: 0xDC2626, roughness: 0.35, metalness: 0.25 })
+        new THREE.SphereGeometry(1.4, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
+        new THREE.MeshStandardMaterial({ color: 0xDC2626, roughness: 0.38, metalness: 0.22 })
     );
     shell.position.y = 0.6;
     shell.scale.set(1, 0.95, 1.35);
@@ -191,7 +199,6 @@ function createMotobug() {
     wheel.position.set(0, 0.85, 0.2);
     g.add(wheel);
 
-    // Glowing yellow eyes
     const eyeMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xCA8A04 });
     [-0.5, 0.5].forEach((ex) => {
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), eyeMat);
@@ -204,15 +211,15 @@ function createMotobug() {
 function createBuzzer() {
     const g = new THREE.Group();
     const body = new THREE.Mesh(
-        new THREE.SphereGeometry(1.05, 12, 10),
-        new THREE.MeshStandardMaterial({ color: 0x2563EB, metalness: 0.4, roughness: 0.3 })
+        new THREE.SphereGeometry(1.05, 14, 10),
+        new THREE.MeshStandardMaterial({ color: 0x2563EB, metalness: 0.35, roughness: 0.32 })
     );
     body.scale.set(0.9, 0.85, 1.4);
     g.add(body);
 
     const abdo = new THREE.Mesh(
         new THREE.ConeGeometry(0.75, 1.9, 10),
-        new THREE.MeshStandardMaterial({ color: 0xFACC15, roughness: 0.35 })
+        new THREE.MeshStandardMaterial({ color: 0xFACC15, roughness: 0.38 })
     );
     abdo.rotation.x = -Math.PI * 0.58;
     abdo.position.set(0, -0.3, -1.35);
@@ -233,11 +240,11 @@ export function buildGreenHillWorld(scene, textures) {
     const root = new THREE.Group();
     scene.add(root);
 
-    // 1. Vibrant Sonic Utopia Sunlit Sky & Lighting
-    scene.background = new THREE.Color(0x4CC9FF);
-    scene.fog = new THREE.FogExp2(0x7CE0FF, 0.0022);
+    // 1. Vibrant Dreamcast / Sonic Adventure Sunlit Sky & Lighting
+    scene.background = new THREE.Color(0x38B6FF);
+    scene.fog = new THREE.FogExp2(0x7ED8FF, 0.0019);
 
-    const hemi = new THREE.HemisphereLight(0xE0F7FF, 0x3A8C38, 0.95);
+    const hemi = new THREE.HemisphereLight(0xE8F8FF, 0x2F7D32, 1.0);
     root.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xFFFBEB, 1.35);
@@ -253,56 +260,56 @@ export function buildGreenHillWorld(scene, textures) {
     sun.shadow.camera.bottom = -d;
     root.add(sun);
 
-    // 2. Massive Open-World Terrain Mesh (560x560 with vertex-blended emerald grass & checkerboard cliffs!)
-    const segs = 136;
+    // 2. Crisp Triplanar Terrain (Razor-sharp Green Hill Checkerboard Cliffs + Lush Textured Grass!)
+    const segs = 152;
     const size = WORLD_RADIUS * 2;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
 
     const pos = geo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-    const tmpNorm = new THREE.Vector3();
-    const grassA = new THREE.Color(0x2DD43B);
-    const grassB = new THREE.Color(0x1EA632);
-    const cliffA = new THREE.Color(0xD97B29);
-    const cliffB = new THREE.Color(0x8C3F14);
-    const sandCol = new THREE.Color(0xFDE68A);
-    const col = new THREE.Color();
-
     for (let i = 0; i < pos.count; i++) {
         const vx = pos.getX(i);
         const vz = pos.getZ(i);
-        const vy = getGreenHillHeight(vx, vz);
-        pos.setY(i, vy);
-
-        getGreenHillNormal(vx, vz, tmpNorm);
-        const slope = 1 - tmpNorm.y; // 0 = flat, higher = steeper cliff
-
-        // Classic Sonic Utopia checkerboard pattern on slopes & rock walls!
-        const cx = Math.floor(vx / 7);
-        const cz = Math.floor(vz / 7);
-        const cy = Math.floor(vy / 5);
-        const checker = ((cx + cz + cy) & 1) === 0;
-
-        if (vy < -3.5) {
-            col.copy(sandCol);
-        } else if (slope > 0.16) {
-            col.copy(checker ? cliffA : cliffB);
-        } else {
-            col.copy(((cx + cz) & 1) === 0 ? grassA : grassB);
-        }
-        colors[i * 3] = col.r;
-        colors[i * 3 + 1] = col.g;
-        colors[i * 3 + 2] = col.b;
+        pos.setY(i, getGreenHillHeight(vx, vz));
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
     const terrainMat = new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.82,
-        metalness: 0.04
+        color: 0xFFFFFF,
+        roughness: 0.86,
+        metalness: 0.02
     });
+    terrainMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uGrassMap = { value: textures.greenGrass };
+        shader.uniforms.uCliffMap = { value: textures.checkerSoil };
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;`)
+            .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * objectNormal);`);
+
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>\nuniform sampler2D uGrassMap;\nuniform sampler2D uCliffMap;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;`)
+            .replace(
+                '#include <color_fragment>',
+                `#include <color_fragment>
+                vec3 nAbs = abs(normalize(vWNorm));
+                float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
+                // Crisp tiled Green Hill grass on rolling hills
+                vec3 grassCol = texture2D(uGrassMap, vWPos.xz * 0.075).rgb;
+                // Razor-sharp triplanar checkerboard soil on steep cliff faces!
+                vec3 cliffX = texture2D(uCliffMap, vWPos.zy * 0.11).rgb;
+                vec3 cliffZ = texture2D(uCliffMap, vWPos.xy * 0.11).rgb;
+                vec3 cliffCol = (cliffX * nAbs.x + cliffZ * nAbs.z) / max(0.001, nAbs.x + nAbs.z);
+                vec3 sandCol = vec3(0.96, 0.87, 0.56);
+                // Crisp grass-to-cliff transition with dark emerald overhang rim!
+                float cliffMix = smoothstep(0.11, 0.19, slope);
+                float rimBand = smoothstep(0.08, 0.12, slope) * (1.0 - smoothstep(0.14, 0.20, slope));
+                vec3 baseCol = mix(grassCol, cliffCol, cliffMix);
+                baseCol = mix(baseCol, vec3(0.08, 0.55, 0.16), rimBand * 0.55);
+                // Warm sandy beach near ocean shoreline
+                float sandMix = 1.0 - smoothstep(-3.6, -1.2, vWPos.y);
+                diffuseColor.rgb *= mix(baseCol, sandCol, sandMix);`
+            );
+    };
     const terrainMesh = new THREE.Mesh(geo, terrainMat);
     terrainMesh.receiveShadow = true;
     root.add(terrainMesh);
@@ -413,12 +420,12 @@ export function buildGreenHillWorld(scene, textures) {
 
     // 7. Speed Dash Panels (launch Sonic forward at blazing speed!)
     const dashPads = [
-        { x: 0,    z: -32, dirX: 0,  dirZ: -1, power: 68 }, // Straight into the Giant 3D Loop!
-        { x: -6,   z: -62, dirX: 0,  dirZ: -1, power: 74 }, // Loop entry turbo!
-        { x: 35,   z: -20, dirX: 0.85, dirZ: -0.52, power: 66 }, // Toward East Speed Bowl
-        { x: 95,   z: -55, dirX: 0,  dirZ: -1, power: 78 }, // Bowl bottom mega launch!
-        { x: -42,  z: -24, dirX: -0.85, dirZ: -0.52, power: 66 }, // Toward West Checkerboard Mesa
-        { x: 0,    z: -145, dirX: 0, dirZ: -1, power: 76 }  // Up the North Lookout Mountain!
+        { x: 0,    z: -32, dirX: 0,  dirZ: -1, power: 50 }, // Straight into the Giant 3D Loop!
+        { x: -6,   z: -62, dirX: 0,  dirZ: -1, power: 54 }, // Loop entry turbo!
+        { x: 35,   z: -20, dirX: 0.85, dirZ: -0.52, power: 48 }, // Toward East Speed Bowl
+        { x: 95,   z: -55, dirX: 0,  dirZ: -1, power: 56 }, // Bowl bottom mega launch!
+        { x: -42,  z: -24, dirX: -0.85, dirZ: -0.52, power: 48 }, // Toward West Checkerboard Mesa
+        { x: 0,    z: -145, dirX: 0, dirZ: -1, power: 54 }  // Up the North Lookout Mountain!
     ];
     const dashMat = new THREE.MeshStandardMaterial({
         map: textures.dashPanel,
@@ -591,29 +598,45 @@ export function buildGreenHillWorld(scene, textures) {
         }
     }
 
-    // 12. Glowing 3D CHAO GARDEN WARP PORTAL right beside spawn at (18, groundY, 10)
+    // 12. Ornate SA2-Style CHAO GARDEN WARP ARCHWAY right beside spawn at (18, groundY, 10)
     const portalPos = new THREE.Vector3(18, getGreenHillHeight(18, 10), 10);
     const portalGroup = new THREE.Group();
     portalGroup.position.copy(portalPos);
 
-    const archMat = new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.4 });
-    const leftPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 7.5, 10), archMat);
-    leftPillar.position.set(-3.4, 3.75, 0);
-    const rightPillar = leftPillar.clone();
-    rightPillar.position.x = 3.4;
-    const topArch = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.85, 10, 20, Math.PI), archMat);
-    topArch.position.set(0, 7.2, 0);
-    const portalRing = new THREE.Mesh(
-        new THREE.TorusGeometry(2.9, 0.28, 12, 28),
-        new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7, roughness: 0.2 })
-    );
-    portalRing.position.set(0, 4.4, 0);
+    const archMat = new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.52 });
+    const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, metalness: 0.65, roughness: 0.25 });
+    const crystalMat = new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7, roughness: 0.15 });
+
+    // Stepped marble platform base
+    const baseStep = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.7, 3.6), archMat);
+    baseStep.position.y = 0.35;
+    baseStep.receiveShadow = true;
+    portalGroup.add(baseStep);
+
+    [-3.4, 3.4].forEach((px) => {
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 2.2), archMat);
+        plinth.position.set(px, 1.1, 0);
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.88, 6.4, 12), archMat);
+        pillar.position.set(px, 4.6, 0);
+        pillar.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.82, 0.65, 12), goldTrimMat);
+        cap.position.set(px, 7.6, 0);
+        portalGroup.add(plinth, pillar, cap);
+    });
+    const topArch = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.68, 12, 24, Math.PI), archMat);
+    topArch.position.set(0, 7.6, 0);
+    const goldArch = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.22, 10, 24, Math.PI), goldTrimMat);
+    goldArch.position.set(0, 7.6, 0.55);
+    const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), crystalMat);
+    keystone.position.set(0, 11.4, 0);
+    const portalRing = new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.24, 12, 28), crystalMat);
+    portalRing.position.set(0, 4.6, 0);
     const portalDisc = new THREE.Mesh(
-        new THREE.CircleGeometry(2.7, 24),
-        new THREE.MeshBasicMaterial({ color: 0x7DD3FC, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+        new THREE.CircleGeometry(2.55, 24),
+        new THREE.MeshBasicMaterial({ color: 0x7DD3FC, transparent: true, opacity: 0.52, side: THREE.DoubleSide })
     );
-    portalDisc.position.set(0, 4.4, 0);
-    portalGroup.add(leftPillar, rightPillar, topArch, portalRing, portalDisc);
+    portalDisc.position.set(0, 4.6, 0);
+    portalGroup.add(topArch, goldArch, keystone, portalRing, portalDisc);
     root.add(portalGroup);
 
     return {

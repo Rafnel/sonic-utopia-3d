@@ -585,11 +585,14 @@ function stepPhysics(dt, time) {
     }
 
     const isGarden = currentMode === 'chao';
-    const TOP_RUN = isGarden ? 22 : 58;
-    const MAX_SPEED = isGarden ? 30 : 102;
-    const ACCEL = isGarden ? 48 : 42;
-    const GRAVITY = 64;
-    const JUMP_VEL = isGarden ? 21 : 27;
+    const TOP_RUN = isGarden ? 16 : 34;
+    const MAX_SPEED = isGarden ? 24 : 68;
+    const ACCEL = isGarden ? 30 : 25;
+    const GRAVITY = 56;
+    const JUMP_VEL = isGarden ? 19 : 23.5;
+
+    // Progressive analog curve so mobile thumbstick feels silky-precise at low tilt and crisp at full tilt
+    const smoothInput = Math.pow(inputMag, 1.35);
 
     if (player.grounded) {
         player.homingActive = false;
@@ -613,7 +616,7 @@ function stepPhysics(dt, time) {
                 spawnFx(player.pos, 0x7DD3FC, 5, 7, 0.28);
             }
             if (!keys.roll) {
-                const launch = 54 + player.spindashCharge * 7.2;
+                const launch = 38 + player.spindashCharge * 4.5;
                 player.vel.x = Math.sin(player.yaw) * launch;
                 player.vel.z = Math.cos(player.yaw) * launch;
                 player.spindash = false;
@@ -627,7 +630,7 @@ function stepPhysics(dt, time) {
 
             // Enter Spin Dash or Roll
             if (!isGarden && keys.rollPressed) {
-                if (curSpeed < 9) {
+                if (curSpeed < 8) {
                     player.spindash = true;
                     player.spindashCharge = 1.5;
                     audio.sfxSpinRev(1.5);
@@ -635,13 +638,12 @@ function stepPhysics(dt, time) {
                     player.rolling = !player.rolling;
                 }
             }
-            if (!keys.roll && player.rolling && curSpeed < 10) {
+            if (!keys.roll && player.rolling && curSpeed < 8) {
                 player.rolling = false;
             }
 
-            // Authentic Sonic Utopia 3D Slope Physics!
-            // Rolling downhill accelerates hugely; running downhill accelerates gently.
-            const slopeForce = player.rolling ? 58 : 26;
+            // Smooth Sonic Adventure 2 / Utopia Slope Physics!
+            const slopeForce = player.rolling ? 42 : 16;
             player.vel.x += tmpNormal.x * slopeForce * dt;
             player.vel.z += tmpNormal.z * slopeForce * dt;
 
@@ -651,46 +653,51 @@ function stepPhysics(dt, time) {
                 while (diff > Math.PI) diff -= Math.PI * 2;
                 while (diff < -Math.PI) diff += Math.PI * 2;
 
-                // Responsive turning at low speed, smooth carving at blazing speed
-                const turnSpeed = Math.max(3.4, 11.5 - curSpeed * 0.09);
+                // Snappy turning at low/mid speed, smooth carving at high speed
+                const turnSpeed = Math.max(4.5, 13.0 - curSpeed * 0.12);
                 const stepYaw = THREE.MathUtils.clamp(diff, -turnSpeed * dt, turnSpeed * dt);
                 player.turnRate = stepYaw / dt;
                 player.yaw += stepYaw;
 
-                // Redirect momentum smoothly into Sonic's heading (Sonic Utopia carving feel!)
-                const alignSpeed = Math.min(MAX_SPEED, curSpeed + (curSpeed < TOP_RUN ? ACCEL * inputMag * dt : 0));
-                const blend = Math.min(1, dt * (curSpeed > 40 ? 6.5 : 11));
+                const desiredTop = TOP_RUN * smoothInput;
+                let alignSpeed = curSpeed;
+                if (curSpeed < desiredTop) {
+                    alignSpeed = Math.min(desiredTop, curSpeed + ACCEL * dt);
+                } else if (curSpeed > TOP_RUN) {
+                    // Gently bleed boost/downhill speed back toward cruise speed on flat ground
+                    alignSpeed = Math.max(TOP_RUN, curSpeed - 6.5 * dt);
+                }
+                const blend = Math.min(1, dt * (curSpeed > 28 ? 7.5 : 12));
                 player.vel.x = THREE.MathUtils.lerp(player.vel.x, Math.sin(player.yaw) * alignSpeed, blend);
                 player.vel.z = THREE.MathUtils.lerp(player.vel.z, Math.cos(player.yaw) * alignSpeed, blend);
             } else if (player.rolling) {
-                // Gentle steering while rolling + very low rolling friction (builds massive downhill speed!)
                 if (inputMag > 0.1) {
-                    player.vel.x += dirX * 16 * dt;
-                    player.vel.z += dirZ * 16 * dt;
+                    player.vel.x += dirX * 14 * dt;
+                    player.vel.z += dirZ * 14 * dt;
                 }
-                const fric = Math.max(0, 1 - 0.24 * dt);
+                const fric = Math.max(0, 1 - 0.35 * dt);
                 player.vel.x *= fric;
                 player.vel.z *= fric;
                 if (curSpeed > 1) player.yaw = Math.atan2(player.vel.x, player.vel.z);
                 player.turnRate *= 0.85;
             } else {
-                // Clean natural ground deceleration
-                const drag = Math.max(0, 1 - 4.8 * dt);
+                // Crisp SA2 ground stop when releasing stick/keys
+                const drag = Math.max(0, 1 - 7.2 * dt);
                 player.vel.x *= drag;
                 player.vel.z *= drag;
                 if (Math.hypot(player.vel.x, player.vel.z) < 0.35) {
                     player.vel.x = 0;
                     player.vel.z = 0;
                 }
-                player.turnRate *= 0.8;
+                player.turnRate *= 0.78;
             }
 
-            // Jump! (Preserves full horizontal momentum + slight slope launch bonus!)
+            // Crisp SA2 Jump!
             if (keys.jumpPressed) {
                 player.grounded = false;
                 player.ballAir = true;
                 player.rolling = false;
-                player.vel.y = JUMP_VEL + Math.max(0, (tmpNormal.y < 0.92 ? 4 : 0));
+                player.vel.y = JUMP_VEL;
                 audio.sfxJump();
             }
         }
@@ -713,13 +720,13 @@ function stepPhysics(dt, time) {
                 player.homingTarget = player.homingLockTarget;
                 player.homingTimer = 0.55;
             } else {
-                // Crisp 3D Jump Dash forward in ball form!
+                // Crisp SA2 forward Jump Dash in ball form!
                 const cur = Math.hypot(player.vel.x, player.vel.z);
-                const dashSpd = Math.min(MAX_SPEED, Math.max(42, cur + 12));
+                const dashSpd = Math.min(MAX_SPEED, Math.max(30, cur + 8));
                 if (inputMag > 0.15) player.yaw = Math.atan2(dirX, dirZ);
                 player.vel.x = Math.sin(player.yaw) * dashSpd;
                 player.vel.z = Math.cos(player.yaw) * dashSpd;
-                player.vel.y = Math.max(player.vel.y, 4.5);
+                player.vel.y = Math.max(player.vel.y, 4.0);
             }
         }
 
@@ -735,23 +742,26 @@ function stepPhysics(dt, time) {
                 const dy = (tgt.y + 1.0) - (player.pos.y + 0.8);
                 const dz = tgt.z - player.pos.z;
                 const dist = Math.max(0.01, Math.hypot(dx, dy, dz));
-                const hSpd = 84;
+                const hSpd = 68;
                 player.vel.set((dx / dist) * hSpd, (dy / dist) * hSpd, (dz / dist) * hSpd);
                 player.yaw = Math.atan2(dx, dz);
                 if (Math.random() < 0.8) spawnFx(player.pos, 0x7DD3FC, 1, 3, 0.22);
             }
         } else {
-            // Smooth air steering without ever clamping away launch momentum!
+            // Snappy SA2 air steering so landing on hills & platforms feels accurate!
             if (inputMag > 0.08) {
-                const airAccel = 32 * dt;
+                const airAccel = 28 * dt;
                 player.vel.x += dirX * airAccel;
                 player.vel.z += dirZ * airAccel;
                 const sp = Math.hypot(player.vel.x, player.vel.z);
                 if (sp > 2) player.yaw = Math.atan2(player.vel.x, player.vel.z);
+            } else {
+                // Slight air drag when no direction held for tight platform landings
+                player.vel.x *= Math.max(0, 1 - 1.2 * dt);
+                player.vel.z *= Math.max(0, 1 - 1.2 * dt);
             }
-            // Variable jump height when releasing Space early
-            if (!keys.jump && player.vel.y > 12) {
-                player.vel.y = 12;
+            if (!keys.jump && player.vel.y > 10) {
+                player.vel.y = 10;
             }
             player.vel.y -= GRAVITY * dt;
         }
@@ -766,7 +776,7 @@ function stepPhysics(dt, time) {
     }
     player.horizSpeed = Math.hypot(player.vel.x, player.vel.z);
     if (currentMode === 'greenhill' && player.horizSpeed > sessionTopSpeed) {
-        sessionTopSpeed = Math.floor(player.horizSpeed * 1.4); // MPH display
+        sessionTopSpeed = Math.floor(player.horizSpeed * 1.4);
     }
 
     // Integrate 3D position
@@ -788,7 +798,7 @@ function stepPhysics(dt, time) {
         }
     }
 
-    // --- GROUND & SKY PLATFORM COLLISION ---
+    // --- ROCK-SOLID GROUND & SKY PLATFORM COLLISION (NEVER JUMP THROUGH TERRAIN!) ---
     let groundY = activeWorld.getHeight(player.pos.x, player.pos.z);
     let onPlatform = false;
     if (currentMode === 'greenhill') {
@@ -806,23 +816,28 @@ function stepPhysics(dt, time) {
         if (player.pos.y < groundY) player.pos.y = groundY;
     } else if (player.grounded) {
         const drop = player.pos.y - groundY;
-        // Launch into the air off steep crests when going fast! (Classic Sonic Utopia air time!)
-        if (drop > 1.6 && player.horizSpeed > 32) {
+        // Only launch off steep crests when going genuinely fast (> 36); otherwise hug hills smoothly!
+        if (drop > 2.2 && player.horizSpeed > 36) {
             player.grounded = false;
-            player.vel.y = Math.max(player.vel.y, Math.min(18, player.horizSpeed * 0.16));
-        } else if (drop > 2.4) {
+            player.vel.y = Math.max(player.vel.y, Math.min(12, player.horizSpeed * 0.14));
+        } else if (drop > 3.2) {
             player.grounded = false;
         } else {
             player.pos.y = groundY;
             player.vel.y = 0;
         }
-    } else if (player.vel.y <= 0 && player.pos.y <= groundY + 0.25) {
-        player.pos.y = groundY;
-        player.vel.y = 0;
-        player.grounded = true;
-        player.ballAir = false;
-        player.homingUsed = false;
-        if (!keys.roll) player.rolling = false;
+    } else {
+        // NEVER allow Sonic to clip below terrain even while jumping up a steep hill!
+        if (player.pos.y <= groundY) {
+            player.pos.y = groundY;
+            if (player.vel.y <= 2.5) {
+                player.vel.y = 0;
+                player.grounded = true;
+                player.ballAir = false;
+                player.homingUsed = false;
+                if (!keys.roll) player.rolling = false;
+            }
+        }
     }
 
     // --- GREEN HILL INTERACTIONS ---
