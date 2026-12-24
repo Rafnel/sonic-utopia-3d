@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createTextures } from './textures.js';
 import { SoundEngine } from './audio.js';
 import { buildGreenHillWorld, WORLD_RADIUS } from './world_greenhill.js';
@@ -6,7 +7,7 @@ import { buildChaoGardenWorld, GARDEN_RADIUS } from './world_chao.js';
 import { createSonicModel } from './sonic3d.js';
 
 // ============================================================================
-// SONIC UTOPIA 3D SANDBOX + SA2 3D CHAO GARDEN — CORE ENGINE
+// SONIC ADVENTURE WEB 3D SANDBOX + SA2 3D CHAO GARDEN — CORE ENGINE
 // 60Hz fixed timestep, true 3D slope momentum, spindash, 3D loop-de-loop,
 // 3D Homing Attack, dynamic FOV camera, Neon Postgres persistence, & mobile UI
 // ============================================================================
@@ -17,9 +18,13 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.58;
+pmremGenerator.dispose();
 const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 1100);
 const textures = createTextures();
 const audio = new SoundEngine();

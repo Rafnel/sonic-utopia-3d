@@ -100,36 +100,36 @@ function createPalmTree(textures, scale = 1) {
         curX += 0.14 * i * scale;
     }
 
-    // Lush drooping multi-segment tropical palm fronds (no stiff pyramid cones!)
+    // Lush drooping multi-segment tropical palm fronds (arch outward & gracefully droop downward!)
     const frondMat = new THREE.MeshStandardMaterial({
-        color: 0x1FB845,
-        roughness: 0.62,
+        color: 0x22C54E,
+        roughness: 0.58,
         side: THREE.DoubleSide
     });
-    const frondGeo = new THREE.PlaneGeometry(1.45 * scale, 6.2 * scale, 2, 7);
+    const frondGeo = new THREE.PlaneGeometry(2.35 * scale, 7.2 * scale, 2, 8);
     const fPos = frondGeo.attributes.position;
     for (let i = 0; i < fPos.count; i++) {
         const x = fPos.getX(i);
         const y = fPos.getY(i);
-        const t = (y + 3.1 * scale) / (6.2 * scale); // 0 at base -> 1 at tip
-        // Taper width cleanly into a pointed frond leaf
-        const widthFactor = Math.sin(Math.pow(t, 0.72) * Math.PI);
-        // Arch upward then droop gracefully downward!
-        const archZ = Math.sin(t * Math.PI * 0.85) * 1.45 * scale - t * t * 1.95 * scale;
-        // Slight V-fold along center rib
-        const vFold = Math.abs(x) * 0.25;
-        fPos.setXYZ(i, x * widthFactor, t * 6.2 * scale, archZ - vFold);
+        const t = (y + 3.6 * scale) / (7.2 * scale); // 0 at base -> 1 at tip
+        // Full, lush tropical leaf silhouette tapering to a crisp tip
+        const widthFactor = Math.sin(Math.pow(t, 0.65) * Math.PI);
+        // After rotating +Math.PI*0.42 around X, -Z points UP and +Z points DOWN:
+        // rise slightly at base then droop gracefully downward toward the tip!
+        const archZ = -Math.sin(t * Math.PI * 0.72) * 1.15 * scale + t * t * 2.55 * scale;
+        const vFold = Math.abs(x) * 0.22;
+        fPos.setXYZ(i, x * widthFactor, t * 7.2 * scale, archZ + vFold);
     }
     frondGeo.computeVertexNormals();
 
     const crown = new THREE.Group();
     crown.position.set(curX, curY, 0);
-    for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
+    for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2 + (i % 2) * 0.14;
         const frond = new THREE.Mesh(frondGeo, frondMat);
         frond.rotation.order = 'YXZ';
         frond.rotation.y = ang;
-        frond.rotation.x = Math.PI * 0.44 + (i % 2) * 0.1;
+        frond.rotation.x = Math.PI * 0.40 + (i % 2) * 0.16;
         frond.castShadow = true;
         crown.add(frond);
     }
@@ -278,6 +278,10 @@ export function buildGreenHillWorld(scene, textures) {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     root.add(sun);
+
+    const fillLight = new THREE.DirectionalLight(0xCBEBFF, 0.55);
+    fillLight.position.set(-100, 85, -110);
+    root.add(fillLight);
 
     // 2. Crisp Triplanar Terrain (Razor-sharp Green Hill Checkerboard Cliffs + Lush Textured Grass!)
     const segs = 152;

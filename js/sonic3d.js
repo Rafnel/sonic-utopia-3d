@@ -119,10 +119,10 @@ export function createSonicModel() {
     spinBall.add(outerAura);
     root.add(spinBall);
 
-    // Crisp ground contact shadow disc
+    // Soft ground contact shadow disc (complements directional shadow map)
     const shadowDisc = new THREE.Mesh(
-        new THREE.CircleGeometry(1.15, 22),
-        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
+        new THREE.CircleGeometry(1.12, 22),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false })
     );
     shadowDisc.rotation.x = -Math.PI / 2;
 
@@ -155,12 +155,12 @@ export function createSonicModel() {
                     } else if (actions['FallDown-loop']) {
                         playAnim('FallDown-loop', 1.1, 0.1);
                     }
-                } else if (spd > 36 && actions['Boost-loop']) {
-                    playAnim('Boost-loop', 1.2 + (spd - 36) * 0.02, 0.12);
-                } else if (spd > 18 && actions['Run-loop']) {
-                    playAnim('Run-loop', 0.95 + (spd - 18) * 0.03, 0.12);
+                } else if (spd > 31 && actions['Boost-loop']) {
+                    playAnim('Boost-loop', 1.15 + (spd - 31) * 0.022, 0.12);
+                } else if (spd > 14 && actions['Run-loop']) {
+                    playAnim('Run-loop', 0.95 + (spd - 14) * 0.032, 0.12);
                 } else if (spd > 1.2 && actions['Jog-loop']) {
-                    playAnim('Jog-loop', 0.8 + spd * 0.06, 0.14);
+                    playAnim('Jog-loop', 0.85 + spd * 0.06, 0.14);
                 } else {
                     playAnim('Idle-loop', 1.0, 0.18);
                 }
