@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 // ============================================================================
 // GREEN HILL ZONE 3D OPEN-WORLD SANDBOX (SONIC UTOPIA STYLE)
@@ -787,23 +789,76 @@ export function buildGreenHillWorld(scene, textures) {
         }
     }
 
-    // 10. 28 Patrolling 3D Badniks across the entire open world!
+    // 10. 28 Patrolling 3D Badniks using Authentic Game-Ripped GLB Models (Egg Keeper, Buzz Bomber, Spinner!)
     const badniks = [];
+    const freedFlickies = [];
+    const gltfLoader = new GLTFLoader();
+    const glbTemplates = { egg_keeper: null, buzzbomber: null, spinner: null, flicky: null };
+
+    function prepareGlbTemplate(gltf, targetHeight, centerVertically = false) {
+        const model = gltf.scene;
+        model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const scale = size.y > 0.001 ? targetHeight / size.y : 1.0;
+        model.scale.setScalar(scale);
+        model.updateMatrixWorld(true);
+        const sb = new THREE.Box3().setFromObject(model);
+        const center = new THREE.Vector3();
+        sb.getCenter(center);
+        model.position.set(
+            -center.x,
+            centerVertically ? -center.y : -sb.min.y,
+            -center.z
+        );
+        model.traverse((obj) => {
+            if (obj.isMesh) {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+                obj.frustumCulled = false;
+                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                for (const m of mats) {
+                    if (!m) continue;
+                    if (typeof m.metalness === 'number' && m.metalness > 0.45) m.metalness = 0.25;
+                    if (typeof m.roughness === 'number' && m.roughness < 0.25) m.roughness = 0.38;
+                    m.needsUpdate = true;
+                }
+            }
+        });
+        return { scene: model, animations: gltf.animations || [] };
+    }
+
+    function attachGlbToBadnik(b, tpl, preferredAnim) {
+        const clone = SkeletonUtils.clone(tpl.scene);
+        while (b.mesh.children.length > 0) b.mesh.remove(b.mesh.children[0]);
+        b.mesh.add(clone);
+        if (tpl.animations.length > 0) {
+            b.mixer = new THREE.AnimationMixer(clone);
+            const clip = tpl.animations.find((a) => a.name.toLowerCase().includes(preferredAnim)) || tpl.animations[0];
+            if (clip) {
+                const act = b.mixer.clipAction(clip);
+                act.setLoop(THREE.LoopRepeat);
+                act.play();
+            }
+        }
+    }
+
     const badnikSpecs = [
         // Central & Loop #1
         { type: 'motobug', x: 24,   z: -26,  range: 10, speed: 6 },
         { type: 'motobug', x: -24,  z: -42,  range: 10, speed: 6.5 },
         { type: 'buzzer',  x: 42,   z: -32,  yOff: 6,  range: 14, speed: 7 },
-        { type: 'buzzer',  x: 58,   z: -42,  yOff: 9,  range: 14, speed: 7 },
+        { type: 'spinner', x: 58,   z: -42,  yOff: 9,  range: 14, speed: 7 },
         { type: 'buzzer',  x: 74,   z: -50,  yOff: 11, range: 14, speed: 7 },
         // East Bowl & Mega Half-Pipe
         { type: 'motobug', x: 112,  z: -44,  range: 20, speed: 7 },
         { type: 'motobug', x: 285,  z: -95,  range: 26, speed: 8 },
         { type: 'buzzer',  x: 310,  z: -130, yOff: 10, range: 20, speed: 7.5 },
-        { type: 'buzzer',  x: 335,  z: -80,  yOff: 12, range: 20, speed: 7.5 },
+        { type: 'spinner', x: 335,  z: -80,  yOff: 12, range: 20, speed: 7.5 },
         // West Mesas
         { type: 'motobug', x: -85,  z: -55,  range: 18, speed: 6.5 },
-        { type: 'buzzer',  x: -115, z: -70,  yOff: 8,  range: 14, speed: 6.5 },
+        { type: 'spinner', x: -115, z: -70,  yOff: 8,  range: 14, speed: 6.5 },
         { type: 'motobug', x: -240, z: -98,  range: 22, speed: 7 },
         { type: 'buzzer',  x: -290, z: -115, yOff: 12, range: 18, speed: 7 },
         { type: 'motobug', x: -345, z: -130, range: 22, speed: 7.5 },
@@ -811,14 +866,14 @@ export function buildGreenHillWorld(scene, textures) {
         { type: 'motobug', x: 0,    z: -215, range: 24, speed: 7.5 },
         { type: 'buzzer',  x: 16,   z: -245, yOff: 8,  range: 16, speed: 7 },
         { type: 'motobug', x: -18,  z: -395, range: 24, speed: 8 },
-        { type: 'buzzer',  x: 0,    z: -430, yOff: 11, range: 20, speed: 7.5 },
+        { type: 'spinner', x: 0,    z: -430, yOff: 11, range: 20, speed: 7.5 },
         // South Coastal Speedway & Dunes
         { type: 'motobug', x: -35,  z: 42,   range: 18, speed: 6 },
         { type: 'motobug', x: 45,   z: 36,   range: 18, speed: 6 },
         { type: 'motobug', x: 0,    z: 145,  range: 22, speed: 7 },
         { type: 'buzzer',  x: 24,   z: 185,  yOff: 8,  range: 16, speed: 7 },
         { type: 'motobug', x: 215,  z: 225,  range: 26, speed: 7.5 },
-        { type: 'buzzer',  x: 245,  z: 265,  yOff: 10, range: 18, speed: 7 },
+        { type: 'spinner', x: 245,  z: 265,  yOff: 10, range: 18, speed: 7 },
         { type: 'motobug', x: -225, z: 220,  range: 26, speed: 7.5 },
         { type: 'buzzer',  x: -255, z: 255,  yOff: 10, range: 18, speed: 7 },
         // NE & NW Highlands
@@ -826,7 +881,7 @@ export function buildGreenHillWorld(scene, textures) {
         { type: 'motobug', x: -265, z: -295, range: 24, speed: 7.5 }
     ];
     for (const s of badnikSpecs) {
-        const mesh = s.type === 'motobug' ? createMotobug() : createBuzzer();
+        const mesh = new THREE.Group();
         const baseY = getGreenHillHeight(s.x, s.z) + (s.yOff || 0);
         mesh.position.set(s.x, baseY, s.z);
         root.add(mesh);
@@ -838,7 +893,60 @@ export function buildGreenHillWorld(scene, textures) {
             phase: Math.random() * Math.PI * 2,
             alive: true,
             respawnTimer: 0,
+            mixer: null,
             mesh
+        });
+    }
+
+    // Load authentic Sonic Adventure / Sonic Generations GLB models asynchronously
+    gltfLoader.load('./assets/egg_keeper.glb', (gltf) => {
+        glbTemplates.egg_keeper = prepareGlbTemplate(gltf, 3.6, false);
+        for (const b of badniks) {
+            if (b.type === 'motobug') attachGlbToBadnik(b, glbTemplates.egg_keeper, 'idle');
+        }
+    });
+    gltfLoader.load('./assets/buzzbomber.glb', (gltf) => {
+        glbTemplates.buzzbomber = prepareGlbTemplate(gltf, 3.3, true);
+        for (const b of badniks) {
+            if (b.type === 'buzzer') attachGlbToBadnik(b, glbTemplates.buzzbomber, 'fly');
+        }
+    });
+    gltfLoader.load('./assets/spinner.glb', (gltf) => {
+        glbTemplates.spinner = prepareGlbTemplate(gltf, 2.9, true);
+        for (const b of badniks) {
+            if (b.type === 'spinner') attachGlbToBadnik(b, glbTemplates.spinner, 'spin');
+        }
+    });
+    gltfLoader.load('./assets/flicky.glb', (gltf) => {
+        glbTemplates.flicky = prepareGlbTemplate(gltf, 1.45, true);
+    });
+
+    function spawnFreedFlicky(pos) {
+        const fg = new THREE.Group();
+        fg.position.copy(pos);
+        let mixer = null;
+        if (glbTemplates.flicky) {
+            const clone = SkeletonUtils.clone(glbTemplates.flicky.scene);
+            fg.add(clone);
+            if (glbTemplates.flicky.animations.length > 0) {
+                mixer = new THREE.AnimationMixer(clone);
+                const flyClip = glbTemplates.flicky.animations.find((a) => a.name.toLowerCase().includes('fly')) || glbTemplates.flicky.animations[0];
+                if (flyClip) mixer.clipAction(flyClip).setLoop(THREE.LoopRepeat).play();
+            }
+        } else {
+            const fallback = new THREE.Mesh(
+                new THREE.SphereGeometry(0.45, 10, 8),
+                new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7 })
+            );
+            fg.add(fallback);
+        }
+        root.add(fg);
+        freedFlickies.push({
+            mesh: fg,
+            mixer,
+            angle: Math.random() * Math.PI * 2,
+            life: 2.2,
+            maxLife: 2.2
         });
     }
 
@@ -933,6 +1041,7 @@ export function buildGreenHillWorld(scene, textures) {
         portalPos,
         portalRing,
         portalDisc,
+        spawnFreedFlicky,
         getHeight: getGreenHillHeight,
         getNormal: getGreenHillNormal,
         update(dt, time, playerPos) {
@@ -968,7 +1077,7 @@ export function buildGreenHillWorld(scene, textures) {
                 sp.mesh.scale.set(1, bounce, 1);
             }
 
-            // Patrol 3D badniks
+            // Patrol & animate 3D GLB badniks
             for (const b of badniks) {
                 if (!b.alive) {
                     b.respawnTimer -= dt;
@@ -978,6 +1087,7 @@ export function buildGreenHillWorld(scene, textures) {
                     }
                     continue;
                 }
+                if (b.mixer) b.mixer.update(dt);
                 b.phase += dt * (b.speed * 0.12);
                 const nx = b.baseX + Math.sin(b.phase) * b.range;
                 const nz = b.baseZ + Math.cos(b.phase * 0.6) * (b.range * 0.35);
@@ -987,13 +1097,29 @@ export function buildGreenHillWorld(scene, textures) {
                 b.z = nz;
                 b.y = getGreenHillHeight(b.x, b.z) + (b.yOff ? b.yOff + Math.sin(time * 4 + b.phase) * 1.4 : 0);
                 b.mesh.position.set(b.x, b.y, b.z);
-                if (Math.hypot(dx, dz) > 0.001) {
+                if (b.type === 'spinner') {
+                    b.mesh.rotation.y += dt * 4.2;
+                } else if (Math.hypot(dx, dz) > 0.001) {
                     b.mesh.rotation.y = Math.atan2(dx, dz);
                 }
-                if (b.mesh.userData.wings) {
-                    const fl = Math.sin(time * 36) * 0.45;
-                    b.mesh.userData.wings[0].rotation.z = fl;
-                    b.mesh.userData.wings[1].rotation.z = -fl;
+            }
+
+            // Animate freed 3D Flickies fluttering joyfully into the sky!
+            for (let i = freedFlickies.length - 1; i >= 0; i--) {
+                const f = freedFlickies[i];
+                f.life -= dt;
+                f.angle += dt * 5.2;
+                f.mesh.position.x += Math.cos(f.angle) * 6.5 * dt;
+                f.mesh.position.z += Math.sin(f.angle) * 6.5 * dt;
+                f.mesh.position.y += 11.0 * dt;
+                f.mesh.rotation.y = -f.angle;
+                if (f.mixer) f.mixer.update(dt * 1.8);
+                if (f.life < 0.45) {
+                    f.mesh.scale.setScalar(Math.max(0.01, f.life / 0.45));
+                }
+                if (f.life <= 0) {
+                    root.remove(f.mesh);
+                    freedFlickies.splice(i, 1);
                 }
             }
         }

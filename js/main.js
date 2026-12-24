@@ -37,7 +37,7 @@ const sonicModel = createSonicModel();
 scene.add(sonicModel.root);
 scene.add(sonicModel.shadowDisc);
 
-// 3D Speed Particle Burst Pool (ring sparkles, spindash dust, homing cyan trail!)
+// 3D Speed Particle Burst Pool (ring sparkles, spindash dust, homing cyan sparks!)
 const fxParticles = [];
 const fxGeo = new THREE.SphereGeometry(0.28, 6, 6);
 function spawnFx(pos, color, count = 6, spread = 8, life = 0.45) {
@@ -56,6 +56,166 @@ function spawnFx(pos, color, count = 6, spread = 8, life = 0.45) {
             maxLife: life
         });
     }
+}
+
+// --- SATISFYING SONIC BADNIK SOFT-EXPLOSION / POP VFX ---
+const popPuffs = [];
+const popRings = [];
+const puffGeo = new THREE.SphereGeometry(0.95, 14, 12);
+const shockGeo = new THREE.TorusGeometry(1.0, 0.14, 10, 28);
+
+function spawnBadnikPop(pos) {
+    // 1. Expanding luminous cyan-white shockwave ring!
+    const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xBAE6FD,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+    });
+    const ringMesh = new THREE.Mesh(shockGeo, ringMat);
+    ringMesh.position.copy(pos);
+    ringMesh.rotation.x = Math.PI * 0.45;
+    scene.add(ringMesh);
+    popRings.push({ mesh: ringMesh, life: 0.42, maxLife: 0.42 });
+
+    // 2. Soft billowing cartoon explosion cloud puffs (classic Sonic pop!)
+    for (let i = 0; i < 9; i++) {
+        const isCore = i === 0;
+        const pMat = new THREE.MeshBasicMaterial({
+            color: isCore ? 0xE0F7FF : (i % 2 === 0 ? 0xFFFFFF : 0xBAE6FD),
+            transparent: true,
+            opacity: isCore ? 0.95 : 0.85,
+            depthWrite: false
+        });
+        const puff = new THREE.Mesh(puffGeo, pMat);
+        puff.position.copy(pos);
+        const ang = (i / 8) * Math.PI * 2 + Math.random() * 0.4;
+        const spd = isCore ? 0.5 : 6.5 + Math.random() * 5.5;
+        scene.add(puff);
+        popPuffs.push({
+            mesh: puff,
+            vel: new THREE.Vector3(
+                Math.cos(ang) * spd,
+                isCore ? 2.5 : (2.5 + Math.random() * 6.0),
+                Math.sin(ang) * spd
+            ),
+            startScale: isCore ? 1.4 : (0.7 + Math.random() * 0.45),
+            endScale: isCore ? 3.2 : (2.4 + Math.random() * 0.9),
+            life: isCore ? 0.34 : (0.48 + Math.random() * 0.18),
+            maxLife: isCore ? 0.34 : 0.58
+        });
+    }
+
+    // 3. Golden-white celebration sparks
+    spawnFx(pos, 0xFEF08A, 10, 18, 0.52);
+    spawnFx(pos, 0x38BDF8, 8, 15, 0.46);
+}
+
+// --- SA2 / SONIC HEROES LIGHT-BLUE MIST RIBBON TRAIL (Homing Attack & Spinball!) ---
+const TRAIL_PTS = 30;
+const trailPoints = [];
+const trailPositions = new Float32Array(TRAIL_PTS * 2 * 3);
+const trailUVs = new Float32Array(TRAIL_PTS * 2 * 2);
+const trailIndices = [];
+for (let i = 0; i < TRAIL_PTS; i++) {
+    const u = i / (TRAIL_PTS - 1);
+    trailUVs[i * 4 + 0] = u;
+    trailUVs[i * 4 + 1] = 0;
+    trailUVs[i * 4 + 2] = u;
+    trailUVs[i * 4 + 3] = 1;
+    if (i < TRAIL_PTS - 1) {
+        const a = i * 2;
+        trailIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+}
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+trailGeo.setAttribute('uv', new THREE.BufferAttribute(trailUVs, 2));
+trailGeo.setIndex(trailIndices);
+
+const trailUniforms = { uIntensity: { value: 0 } };
+const trailMat = new THREE.ShaderMaterial({
+    uniforms: trailUniforms,
+    vertexShader: `
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+    fragmentShader: `
+        uniform float uIntensity;
+        varying vec2 vUv;
+        void main() {
+            // Soft misty cross-section: bright luminous cyan-white center fading smoothly at edges!
+            float across = sin(vUv.y * 3.14159265);
+            float softEdge = pow(across, 1.6);
+            float coreBeam = pow(across, 5.0);
+            // Smooth length fade from head (u=0) to mist tail (u=1)
+            float along = pow(1.0 - vUv.x, 1.45) * smoothstep(0.0, 0.06, vUv.x);
+            vec3 mistBlue = vec3(0.32, 0.80, 1.0);
+            vec3 coreWhite = vec3(0.85, 0.97, 1.0);
+            vec3 col = mix(mistBlue, coreWhite, coreBeam * 0.72);
+            float alpha = softEdge * along * uIntensity;
+            gl_FragColor = vec4(col * 1.15, clamp(alpha, 0.0, 0.88));
+        }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+});
+const mistTrailMesh = new THREE.Mesh(trailGeo, trailMat);
+mistTrailMesh.frustumCulled = false;
+scene.add(mistTrailMesh);
+
+const _tDir = new THREE.Vector3();
+const _tCam = new THREE.Vector3();
+const _tSide = new THREE.Vector3();
+function updateMistTrail(dt, active, strong, headPos) {
+    if (active) {
+        trailPoints.unshift(headPos.clone());
+        if (trailPoints.length > TRAIL_PTS) trailPoints.pop();
+        const targetInt = strong ? 0.95 : 0.62;
+        trailUniforms.uIntensity.value = THREE.MathUtils.lerp(trailUniforms.uIntensity.value, targetInt, Math.min(1, dt * 16));
+    } else {
+        trailUniforms.uIntensity.value = Math.max(0, trailUniforms.uIntensity.value - dt * 2.8);
+        if (trailPoints.length > 0 && trailUniforms.uIntensity.value <= 0.01) {
+            trailPoints.length = 0;
+        }
+    }
+
+    if (trailPoints.length < 2 || trailUniforms.uIntensity.value <= 0.01) {
+        mistTrailMesh.visible = false;
+        return;
+    }
+    mistTrailMesh.visible = true;
+    const baseWidth = strong ? 1.18 : 0.82;
+    for (let i = 0; i < TRAIL_PTS; i++) {
+        const idx = Math.min(i, trailPoints.length - 1);
+        const p = trailPoints[idx];
+        const prev = trailPoints[Math.max(0, idx - 1)];
+        const next = trailPoints[Math.min(trailPoints.length - 1, idx + 1)];
+        _tDir.subVectors(next, prev);
+        if (_tDir.lengthSq() < 0.0001) _tDir.set(0, 1, 0);
+        else _tDir.normalize();
+        _tCam.subVectors(camera.position, p).normalize();
+        _tSide.crossVectors(_tDir, _tCam);
+        if (_tSide.lengthSq() < 0.0001) _tSide.set(1, 0, 0);
+        else _tSide.normalize();
+
+        const t = i / (TRAIL_PTS - 1);
+        const halfW = baseWidth * (1.0 - t * 0.72);
+        const vOff = i * 6;
+        trailPositions[vOff + 0] = p.x - _tSide.x * halfW;
+        trailPositions[vOff + 1] = p.y - _tSide.y * halfW;
+        trailPositions[vOff + 2] = p.z - _tSide.z * halfW;
+        trailPositions[vOff + 3] = p.x + _tSide.x * halfW;
+        trailPositions[vOff + 4] = p.y + _tSide.y * halfW;
+        trailPositions[vOff + 5] = p.z + _tSide.z * halfW;
+    }
+    trailGeo.attributes.position.needsUpdate = true;
 }
 
 // ============================================================================
@@ -594,8 +754,8 @@ function stepPhysics(dt, time) {
     const isGarden = currentMode === 'chao';
     const TOP_RUN = isGarden ? 20 : 54;
     const MAX_SPEED = isGarden ? 28 : 96;
-    const GRAVITY = 60;
-    const JUMP_VEL = isGarden ? 20 : 25.5;
+    const GRAVITY = 48;
+    const JUMP_VEL = isGarden ? 23.5 : 34.5;
 
     // Progressive analog curve: gentle precision at light tilt, instant full response at full tilt
     const smoothInput = Math.pow(inputMag, 1.15);
@@ -704,14 +864,17 @@ function stepPhysics(dt, time) {
                 player.turnRate *= 0.78;
             }
 
-            // Crisp SA2 / Frontiers Jump!
+            // High, Floaty-Crisp SA2 / Frontiers Jump with Uphill Slope Launch!
             if (keys.jumpPressed) {
+                // Estimate upward terrain slope velocity so jumping while running uphill launches cleanly!
+                const nextH = activeWorld.getHeight(player.pos.x + player.vel.x * 0.1, player.pos.z + player.vel.z * 0.1);
+                const slopeUpVel = Math.max(0, (nextH - player.pos.y) / 0.1);
                 player.grounded = false;
                 player.ballAir = true;
                 player.rolling = false;
-                player.vel.y = JUMP_VEL;
+                player.vel.y = JUMP_VEL + Math.min(12, slopeUpVel * 0.45);
                 audio.sfxJump();
-                spawnFx(player.pos, 0x38BDF8, 5, 6, 0.26);
+                spawnFx(player.pos, 0x38BDF8, 6, 7, 0.28);
             }
         }
     } else {
@@ -726,7 +889,7 @@ function stepPhysics(dt, time) {
             player.homingUsed = true;
             player.ballAir = true;
             audio.sfxHomingDash();
-            spawnFx(player.pos, 0x38BDF8, 10, 10, 0.32);
+            spawnFx(player.pos, 0x7DD3FC, 10, 10, 0.34);
 
             if (player.homingLockTarget) {
                 player.homingActive = true;
@@ -735,11 +898,11 @@ function stepPhysics(dt, time) {
             } else {
                 // Crisp forward Air Dash in glowing ball form!
                 const cur = Math.hypot(player.vel.x, player.vel.z);
-                const dashSpd = Math.min(MAX_SPEED, Math.max(46, cur + 14));
+                const dashSpd = Math.min(MAX_SPEED, Math.max(48, cur + 14));
                 if (inputMag > 0.15) player.yaw = Math.atan2(dirX, dirZ);
                 player.vel.x = Math.sin(player.yaw) * dashSpd;
                 player.vel.z = Math.cos(player.yaw) * dashSpd;
-                player.vel.y = Math.max(player.vel.y, 4.5);
+                player.vel.y = Math.max(player.vel.y, 7.5);
             }
         }
 
@@ -755,31 +918,28 @@ function stepPhysics(dt, time) {
                 const dy = (tgt.y + 1.0) - (player.pos.y + 0.8);
                 const dz = tgt.z - player.pos.z;
                 const dist = Math.max(0.01, Math.hypot(dx, dy, dz));
-                const hSpd = 78;
+                const hSpd = 82;
                 player.vel.set((dx / dist) * hSpd, (dy / dist) * hSpd, (dz / dist) * hSpd);
                 player.yaw = Math.atan2(dx, dz);
-                if (Math.random() < 0.85) spawnFx(player.pos, 0x38BDF8, 1, 2.5, 0.24);
+                if (Math.random() < 0.85) spawnFx(new THREE.Vector3(player.pos.x, player.pos.y + 1.05, player.pos.z), 0x7DD3FC, 1, 2.5, 0.28);
             }
         } else {
             // Snappy Frontiers / SA2 air steering so platform & hill landings feel awesome!
             if (inputMag > 0.08) {
-                const airAccel = 40 * dt;
+                const airAccel = 42 * dt;
                 player.vel.x += dirX * airAccel;
                 player.vel.z += dirZ * airAccel;
                 const sp = Math.hypot(player.vel.x, player.vel.z);
                 if (sp > 2) player.yaw = Math.atan2(player.vel.x, player.vel.z);
             } else {
-                player.vel.x *= Math.max(0, 1 - 1.1 * dt);
-                player.vel.z *= Math.max(0, 1 - 1.1 * dt);
+                player.vel.x *= Math.max(0, 1 - 1.0 * dt);
+                player.vel.z *= Math.max(0, 1 - 1.0 * dt);
             }
-            if (!keys.jump && player.vel.y > 11) {
-                player.vel.y = 11;
+            // Gentle variable jump cut so quick taps still get great air time!
+            if (!keys.jump && player.vel.y > 20) {
+                player.vel.y = THREE.MathUtils.lerp(player.vel.y, 20, Math.min(1, dt * 12));
             }
             player.vel.y -= GRAVITY * dt;
-            // Subtle cyan energy trail behind Sonic's jump ball
-            if (player.ballAir && Math.random() < 0.55) {
-                spawnFx(new THREE.Vector3(player.pos.x, player.pos.y + 1.05, player.pos.z), 0x38BDF8, 1, 1.8, 0.20);
-            }
         }
     }
 
@@ -926,8 +1086,9 @@ function stepPhysics(dt, time) {
                     b.mesh.visible = false;
                     sessionRings += 3; // Bonus rings for popping badniks!
                     audio.sfxPop();
-                    spawnFx(b.mesh.position, 0xFFFFFF, 10, 12, 0.45);
-                    spawnFx(b.mesh.position, 0x38BDF8, 8, 10, 0.4);
+                    const popCenter = new THREE.Vector3(b.x, b.y + 1.2, b.z);
+                    spawnBadnikPop(popCenter);
+                    if (greenHill.spawnFreedFlicky) greenHill.spawnFreedFlicky(popCenter);
                     if (isHoming || !player.grounded) {
                         player.homingActive = false;
                         player.homingTarget = null;
@@ -935,7 +1096,7 @@ function stepPhysics(dt, time) {
                         player.homingGrace = 0;
                         player.grounded = false;
                         player.ballAir = true;
-                        player.vel.y = 22;
+                        player.vel.y = 28;
                         player.vel.x *= 0.45;
                         player.vel.z *= 0.45;
                     }
@@ -1312,6 +1473,43 @@ function animate(now) {
                 fxParticles.splice(i, 1);
             }
         }
+
+        // Update soft badnik pop clouds
+        for (let i = popPuffs.length - 1; i >= 0; i--) {
+            const p = popPuffs[i];
+            p.life -= FIXED_DT;
+            p.vel.multiplyScalar(0.92);
+            p.mesh.position.addScaledVector(p.vel, FIXED_DT);
+            const progress = 1 - Math.max(0, p.life / p.maxLife);
+            const sc = THREE.MathUtils.lerp(p.startScale, p.endScale, Math.pow(progress, 0.55));
+            p.mesh.scale.setScalar(sc);
+            p.mesh.material.opacity = Math.max(0, (1 - progress) * (1 - progress) * 0.92);
+            if (p.life <= 0) {
+                scene.remove(p.mesh);
+                p.mesh.material.dispose();
+                popPuffs.splice(i, 1);
+            }
+        }
+
+        // Update expanding shockwave rings
+        for (let i = popRings.length - 1; i >= 0; i--) {
+            const r = popRings[i];
+            r.life -= FIXED_DT;
+            const progress = 1 - Math.max(0, r.life / r.maxLife);
+            r.mesh.scale.setScalar(0.6 + progress * 6.4);
+            r.mesh.material.opacity = Math.max(0, (1 - progress) * 0.92);
+            if (r.life <= 0) {
+                scene.remove(r.mesh);
+                r.mesh.material.dispose();
+                popRings.splice(i, 1);
+            }
+        }
+
+        // Update SA2 / Sonic Heroes light-blue mist ribbon trail!
+        const trailStrong = player.homingActive || player.homingUsed || player.spindash;
+        const trailActive = !modalOpen && (player.homingActive || (!player.grounded && player.ballAir) || player.rolling || player.inLoop);
+        updateMistTrail(FIXED_DT, trailActive, trailStrong, new THREE.Vector3(player.pos.x, player.pos.y + 1.08, player.pos.z));
+
         accumulator -= FIXED_DT;
     }
 
