@@ -1389,12 +1389,26 @@ let accumulator = 0;
 let lastTime = 0;
 let totalTime = 0;
 
+const hudFps = document.getElementById('hud-fps');
+let fpsFrames = 0;
+let fpsLastSample = 0;
+
 function animate(now) {
     requestAnimationFrame(animate);
-    if (!lastTime) lastTime = now;
+    if (!lastTime) { lastTime = now; fpsLastSample = now; }
     const frameDt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
     accumulator += frameDt;
+
+    fpsFrames++;
+    const fpsElapsed = now - fpsLastSample;
+    if (fpsElapsed >= 350 && hudFps) {
+        const fps = Math.round((fpsFrames * 1000) / fpsElapsed);
+        hudFps.textContent = `${fps} FPS`;
+        hudFps.style.color = fps >= 50 ? '#4ADE80' : fps >= 30 ? '#FACC15' : '#FB7185';
+        fpsFrames = 0;
+        fpsLastSample = now;
+    }
 
     const modalOpen = chaoModal.classList.contains('open');
     while (accumulator >= FIXED_DT) {
