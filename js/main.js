@@ -647,8 +647,8 @@ async function switchWorld(targetMode) {
         cam.currentPos.set(0, player.pos.y + 5.5, 24);
         audio.startBgm('greenhill');
     } else {
-        scene.background = new THREE.Color(0x72D6FF);
-        scene.fog = new THREE.FogExp2(0xA4E4FF, 0.0022);
+        scene.background = new THREE.Color(0x52C2FF);
+        scene.fog = new THREE.FogExp2(0x96E2FF, 0.0011);
         player.pos.set(0, chaoGarden.getHeight(0, 12), 12);
         player.yaw = Math.PI;
         cam.yaw = 0;
@@ -1248,6 +1248,8 @@ function updateCamera(dt) {
 // HUD, TOASTS & CHAO CARE / BLACK MARKET MODAL
 // ============================================================================
 const hudRings = document.getElementById('hud-rings');
+const hudBank = document.getElementById('hud-bank');
+const bankPill = document.getElementById('bank-pill');
 const hudZone = document.getElementById('hud-zone');
 const btnSwitchWorld = document.getElementById('btn-switch-world');
 const btnOpenChao = document.getElementById('btn-open-chao');
@@ -1271,7 +1273,7 @@ function showToast(msg) {
 }
 
 function updateAccountHud() {
-    // Banked rings remain visible in the Chao & Black Market modal
+    if (hudBank) hudBank.textContent = accountState.user.rings ?? 0;
 }
 
 function updateModeUI() {
@@ -1282,6 +1284,7 @@ function updateModeUI() {
     document.getElementById('btn-roll').style.display = isGarden ? 'none' : 'flex';
     btnInteract.style.display = isGarden ? 'flex' : 'none';
     document.getElementById('rings-pill').style.display = isGarden ? 'none' : 'flex';
+    if (bankPill) bankPill.style.display = isGarden ? 'flex' : 'none';
 }
 
 let modalTab = 'chao';
