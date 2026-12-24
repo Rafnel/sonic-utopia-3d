@@ -857,11 +857,11 @@ export function buildGreenHillWorld(scene, textures) {
             flowerList.push({ x: gx, y: gy - 0.08, z: gz, ry: i * 0.8, s });
         }
     }
-    spawnInstancedNature('./assets/nature/Bush_1.glb', 2.7, bush1List, true);
-    spawnInstancedNature('./assets/nature/BushBerries_1.glb', 2.8, bushBerryList, true);
+    spawnInstancedNature('./assets/nature/Bush_1.glb', 2.7, bush1List, false);
+    spawnInstancedNature('./assets/nature/BushBerries_1.glb', 2.8, bushBerryList, false);
     spawnInstancedNature('./assets/nature/Plant_3.glb', 2.0, fernList, false);
-    spawnInstancedNature('./assets/nature/Rock_1.glb', 2.4, rock1List, true);
-    spawnInstancedNature('./assets/nature/Rock_2.glb', 2.6, rock2List, true);
+    spawnInstancedNature('./assets/nature/Rock_1.glb', 2.4, rock1List, false);
+    spawnInstancedNature('./assets/nature/Rock_2.glb', 2.6, rock2List, false);
     spawnInstancedNature('./assets/nature/Flowers.glb', 1.15, flowerList, false);
 
     // 3. 100% Procedural Multi-Octave GLSL Tropical Ocean (swells, caustics, Fresnel sky, sun glints & surf foam!)
@@ -1211,10 +1211,12 @@ export function buildGreenHillWorld(scene, textures) {
     });
 
     function addRing(x, y, z) {
-        const mesh = new THREE.Mesh(ringGeo, ringMat);
-        mesh.position.set(x, y, z);
-        root.add(mesh);
-        rings.push({ x, y, z, mesh, collected: false, respawnTimer: 0 });
+        rings.push({
+            x, y, z,
+            mesh: { position: new THREE.Vector3(x, y, z), visible: true },
+            collected: false,
+            respawnTimer: 0
+        });
     }
 
     // Opening sweeping ring ribbon straight down the North Speedway!
@@ -1282,6 +1284,21 @@ export function buildGreenHillWorld(scene, textures) {
             if (ry > 0.5) addRing(rx, ry + 2.0, rz);
         }
     }
+
+    // Single GPU InstancedMesh for all 650+ Golden Rings (1 draw call instead of 650+!)
+    const ringInst = new THREE.InstancedMesh(ringGeo, ringMat, rings.length);
+    const ringDummy = new THREE.Object3D();
+    for (let i = 0; i < rings.length; i++) {
+        const r = rings[i];
+        ringDummy.position.set(r.x, r.y, r.z);
+        ringDummy.rotation.set(0, r.x * 0.1, 0);
+        ringDummy.scale.setScalar(1);
+        ringDummy.updateMatrix();
+        ringInst.setMatrixAt(i, ringDummy.matrix);
+    }
+    ringInst.instanceMatrix.needsUpdate = true;
+    ringInst.frustumCulled = false;
+    root.add(ringInst);
 
     // 10. 56 Patrolling 3D Badniks using Authentic Game-Ripped GLB Models (Egg Keeper, Buzz Bomber, Spinner!)
     const badniks = [];
@@ -1601,18 +1618,23 @@ export function buildGreenHillWorld(scene, textures) {
             portalRing.rotation.z = time * 1.4;
             portalDisc.material.opacity = 0.45 + Math.sin(time * 3.5) * 0.18;
 
-            // Spin all rings
-            for (const r of rings) {
-                if (!r.collected) {
-                    r.mesh.rotation.y = time * 3.4 + r.x * 0.1;
-                } else {
+            // Spin & hide/respawn all 650+ rings in a single GPU InstancedMesh!
+            for (let i = 0; i < rings.length; i++) {
+                const r = rings[i];
+                if (r.collected) {
                     r.respawnTimer -= dt;
                     if (r.respawnTimer <= 0) {
                         r.collected = false;
                         r.mesh.visible = true;
                     }
                 }
+                ringDummy.position.set(r.x, r.y, r.z);
+                ringDummy.rotation.set(0, time * 3.4 + r.x * 0.1, 0);
+                ringDummy.scale.setScalar(r.collected ? 0.0001 : 1);
+                ringDummy.updateMatrix();
+                ringInst.setMatrixAt(i, ringDummy.matrix);
             }
+            ringInst.instanceMatrix.needsUpdate = true;
 
             // Animate dash pad cooldowns & springs
             for (const dp of dashPads) {
