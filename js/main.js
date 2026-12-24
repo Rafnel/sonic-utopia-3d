@@ -22,12 +22,12 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.98;
+renderer.toneMappingExposure = 0.96;
 
 const scene = new THREE.Scene();
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.58;
+scene.environmentIntensity = 0.56;
 pmremGenerator.dispose();
 const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 3800);
 
@@ -40,9 +40,9 @@ const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.22, // Crisp cinematic PS4 radiance without washing out daylight scenes
-    0.45,
-    1.08  // Strictly > 1.0 so only true HDR highlights (sun core, glints, spinball, rings) bloom!
+    0.18, // Subtle PS4-era radiance on true HDR highlights only
+    0.42,
+    1.12  // Strictly > 1.1 so daylight surfaces never wash out
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
@@ -53,6 +53,8 @@ const audio = new SoundEngine();
 const greenHill = buildGreenHillWorld(scene, textures);
 const chaoGarden = buildChaoGardenWorld(scene, textures);
 chaoGarden.root.visible = false;
+scene.background = new THREE.Color(0x1E86F8);
+scene.fog = new THREE.FogExp2(0x7EC8FA, 0.00042);
 
 const sonicModel = createSonicModel();
 scene.add(sonicModel.root);
@@ -637,16 +639,16 @@ async function switchWorld(targetMode) {
     chaoGarden.root.visible = currentMode === 'chao';
 
     if (currentMode === 'greenhill') {
-        scene.background = new THREE.Color(0x2898F8);
-        scene.fog = new THREE.FogExp2(0x96E0FF, 0.00042);
+        scene.background = new THREE.Color(0x1E86F8);
+        scene.fog = new THREE.FogExp2(0x7EC8FA, 0.00042);
         player.pos.set(0, greenHill.getHeight(0, 12), 12);
         player.yaw = Math.PI;
         cam.yaw = 0;
         cam.currentPos.set(0, player.pos.y + 5.5, 24);
         audio.startBgm('greenhill');
     } else {
-        scene.background = new THREE.Color(0x88E5FF);
-        scene.fog = new THREE.FogExp2(0xB8F2FF, 0.0045);
+        scene.background = new THREE.Color(0x72D6FF);
+        scene.fog = new THREE.FogExp2(0xA4E4FF, 0.0022);
         player.pos.set(0, chaoGarden.getHeight(0, 12), 12);
         player.yaw = Math.PI;
         cam.yaw = 0;

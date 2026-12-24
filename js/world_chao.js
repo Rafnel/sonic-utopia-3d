@@ -323,11 +323,8 @@ export function buildChaoGardenWorld(scene, textures) {
     const root = new THREE.Group();
     scene.add(root);
 
-    // Warm Dreamy SA2 Chao Garden Sky & Lighting
-    scene.background = new THREE.Color(0x88E5FF);
-    scene.fog = new THREE.FogExp2(0xB8F2FF, 0.0045);
-
-    const hemi = new THREE.HemisphereLight(0xFFFCEB, 0x4ADE80, 1.15);
+    // Warm Dreamy SA2 Chao Garden Lighting (scene.fog/background managed by main.js)
+    const hemi = new THREE.HemisphereLight(0xFFFCEB, 0x38B858, 1.05);
     root.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xFFF7D6, 1.38);

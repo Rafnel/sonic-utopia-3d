@@ -130,20 +130,22 @@ export function createSonicModel() {
                 float equator = 1.0 - smoothstep(0.0, 0.88, abs(vLocalPos.x));
                 float streak = mix(band1, band2, 0.45) * (0.45 + 0.55 * equator);
 
-                // Deep royal Sonic blue core -> bright cobalt -> electric cyan highlights
-                vec3 deepBlue = vec3(0.03, 0.12, 0.52);
-                vec3 sonicBlue = vec3(0.10, 0.38, 0.98);
-                vec3 cyanGlow = vec3(0.32, 0.80, 1.0);
-                vec3 whiteHot = vec3(0.82, 0.96, 1.0);
+                // Deep royal Sonic blue core -> bright cobalt -> subtle electric cyan rim (linearized for ACES + Bloom!)
+                vec3 deepBlue  = vec3(0.02, 0.08, 0.44);
+                vec3 sonicBlue = vec3(0.06, 0.30, 0.92);
+                vec3 cyanRim   = vec3(0.16, 0.68, 1.00);
 
-                vec3 col = mix(deepBlue, sonicBlue, 0.35 + streak * 0.65);
+                vec3 srgbCol = mix(deepBlue, sonicBlue, 0.32 + streak * 0.68);
                 // Specular top-sun sheen for realistic 3D ball volume
                 vec3 L = normalize(vec3(0.45, 0.8, 0.45));
-                float spec = pow(max(dot(reflect(-L, N), V), 0.0), 18.0);
-                col += cyanGlow * (fresnel * (0.95 + uBoost * 0.55) + spec * 0.45);
-                col += whiteHot * pow(fresnel, 4.0) * (0.55 + uBoost * 0.45);
+                float spec = pow(max(dot(reflect(-L, N), V), 0.0), 22.0);
+                srgbCol += cyanRim * (fresnel * 0.48 + spec * 0.24);
 
-                gl_FragColor = vec4(col, 0.96);
+                // Linearize base ball so ACES preserves rich cobalt blue, then add selective blue HDR rim!
+                vec3 linCol = pow(max(srgbCol, 0.0), vec3(2.2));
+                linCol += vec3(0.08, 0.52, 1.35) * pow(fresnel, 2.8) * (0.42 + uBoost * 0.48);
+
+                gl_FragColor = vec4(linCol, 0.97);
             }
         `,
         transparent: true
@@ -153,7 +155,7 @@ export function createSonicModel() {
     ballCore.castShadow = true;
     spinBall.add(ballCore);
 
-    // Tight hugging electric-blue energy sheath (feathers smoothly to 0 at outer edge — NO bubble outline!)
+    // Tight hugging electric-blue energy sheath (feathers smoothly to 0 at outer edge — NO whiteout!)
     const auraUniforms = {
         uTime: { value: 0 },
         uBoost: { value: 0 }
@@ -179,14 +181,12 @@ export function createSonicModel() {
                 vec3 N = normalize(vNormal);
                 vec3 V = normalize(vViewPos);
                 float ndv = clamp(dot(N, V), 0.0, 1.0);
-                // Smooth Gaussian-like radial falloff: brightest hugging the ball, feathers seamlessly to 0 at edge!
-                float glow = pow(ndv, 2.2);
+                // Rim-weighted energy sheath so it hugs Sonic's ball edge without bleaching the center!
+                float rim = pow(1.0 - ndv, 1.6) * smoothstep(0.0, 0.35, ndv);
                 float pulse = 0.92 + 0.08 * sin(uTime * 24.0);
-                vec3 innerCyan = vec3(0.28, 0.78, 1.0);
-                vec3 outerBlue = vec3(0.06, 0.36, 0.98);
-                vec3 col = mix(outerBlue, innerCyan, pow(ndv, 1.2));
-                float alpha = clamp(glow * (0.48 + uBoost * 0.28) * pulse, 0.0, 0.72);
-                gl_FragColor = vec4(col * (1.25 + uBoost * 0.45), alpha);
+                vec3 linBlue = mix(vec3(0.01, 0.14, 0.85), vec3(0.08, 0.54, 1.18), rim);
+                float alpha = clamp(rim * (0.55 + uBoost * 0.30) * pulse, 0.0, 0.62);
+                gl_FragColor = vec4(linBlue, alpha);
             }
         `,
         transparent: true,
@@ -194,10 +194,10 @@ export function createSonicModel() {
         depthWrite: false,
         side: THREE.FrontSide
     });
-    const outerAura = new THREE.Mesh(new THREE.SphereGeometry(1.18, 24, 18), auraMat);
+    const outerAura = new THREE.Mesh(new THREE.SphereGeometry(1.16, 24, 18), auraMat);
     spinBall.add(outerAura);
 
-    // Wide soft atmospheric blue radiance feathering out cleanly
+    // Subtle soft atmospheric blue radiance feathering out cleanly
     const softHaloMat = new THREE.ShaderMaterial({
         uniforms: auraUniforms,
         vertexShader: `
@@ -218,9 +218,9 @@ export function createSonicModel() {
                 vec3 N = normalize(vNormal);
                 vec3 V = normalize(vViewPos);
                 float ndv = clamp(dot(N, V), 0.0, 1.0);
-                float intensity = pow(ndv, 3.6);
-                vec3 col = vec3(0.10, 0.52, 1.0);
-                gl_FragColor = vec4(col, intensity * (0.28 + uBoost * 0.22));
+                float intensity = pow(ndv, 3.8);
+                vec3 linCol = vec3(0.01, 0.22, 0.92);
+                gl_FragColor = vec4(linCol, intensity * (0.14 + uBoost * 0.14));
             }
         `,
         transparent: true,
@@ -228,7 +228,7 @@ export function createSonicModel() {
         depthWrite: false,
         side: THREE.FrontSide
     });
-    const softHalo = new THREE.Mesh(new THREE.SphereGeometry(1.50, 20, 14), softHaloMat);
+    const softHalo = new THREE.Mesh(new THREE.SphereGeometry(1.44, 20, 14), softHaloMat);
     spinBall.add(softHalo);
     root.add(spinBall);
 

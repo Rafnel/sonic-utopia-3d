@@ -508,9 +508,9 @@ export function buildGreenHillWorld(scene, textures) {
                 float cWave = sin(cPos.x) * cos(cPos.y) + 0.5 * sin(cPos.x * 2.1 - cPos.y * 1.7 + 1.3);
                 float cloudShadow = mix(0.64, 1.06, smoothstep(-0.30, 0.60, cWave));
 
-                // Rich sunlit warm-golden hill crests & deep cool-emerald shaded valleys
+                // Rich sunlit warm-golden hill crests & deep cool-emerald shaded valleys (color-matched to 3D grass roots!)
                 float hillSun = smoothstep(-2.0, 34.0, vWPos.y);
-                grassCol *= mix(vec3(0.76, 0.92, 0.82), vec3(1.12, 1.06, 0.80), hillSun);
+                grassCol *= mix(vec3(0.58, 0.80, 0.62), vec3(0.92, 0.94, 0.68), hillSun);
 
                 // Chiseled triplanar checkerboard stone on steep cliff faces!
                 vec3 cliffX = texture2D(uCliffMap, vWPos.zy * 0.11).rgb;
@@ -537,7 +537,7 @@ export function buildGreenHillWorld(scene, textures) {
     terrainMesh.receiveShadow = true;
     root.add(terrainMesh);
 
-    // 2B. AAA 3-TIER HORIZON-SPANNING CARPET GRASS (0 -> 355 units!) with Subsurface Scattering & Cloud Shadows!
+    // 2B. AAA 3-TIER HORIZON-SPANNING CARPET GRASS (0 -> 355 units!) with Root AO, Subsurface Scattering & Cloud Shadows!
     // Tier 1 (Near):    6x6 chunks of 34u  (0 -> 105u)   — ultra-dense interactive carpet
     // Tier 2 (Mid):     6x6 chunks of 68u  (74 -> 220u)  — seamless mid-field coverage
     // Tier 3 (Horizon): 6x6 chunks of 112u (178 -> 355u) — distant sunlit grass hills melting into aerial haze!
@@ -603,12 +603,15 @@ export function buildGreenHillWorld(scene, textures) {
                 varying vec3 vWorldPos;
                 void main() {
                     if (vDistFade < 0.02) discard;
-                    vec3 rootCol = vec3(0.11, 0.44, 0.14);
-                    vec3 midCol  = vec3(0.19, 0.66, 0.19);
-                    vec3 tipCol  = vec3(0.48, 0.86, 0.24);
+                    vec3 rootCol = vec3(0.09, 0.40, 0.12);
+                    vec3 midCol  = vec3(0.18, 0.64, 0.18);
+                    vec3 tipCol  = vec3(0.46, 0.84, 0.24);
                     vec3 srgbCol = vHeight < 0.5
                         ? mix(rootCol, midCol, vHeight * 2.0)
                         : mix(midCol, tipCol, (vHeight - 0.5) * 2.0);
+
+                    // Grounded root ambient occlusion so grass clumps sit richly into the turf
+                    float rootAO = mix(0.62, 1.0, smoothstep(0.0, 0.50, vHeight));
 
                     // Synchronized drifting real-time cloud shadows matching terrain!
                     vec2 cPos = vWorldPos.xz * 0.011 + vec2(uWindTime * 0.032, uWindTime * 0.018);
@@ -618,12 +621,12 @@ export function buildGreenHillWorld(scene, textures) {
                     // Subsurface scattering (SSS) warm backlit glow through upper grass tips
                     vec3 viewDir = normalize(cameraPosition - vWorldPos);
                     float sss = pow(clamp(dot(-viewDir, uSunDir), 0.0, 1.0), 3.0) * vHeight * 0.34;
-                    srgbCol = srgbCol * vShade * cloudShadow + vec3(0.46, 0.80, 0.18) * sss * cloudShadow;
+                    srgbCol = srgbCol * vShade * rootAO * cloudShadow + vec3(0.46, 0.80, 0.18) * sss * cloudShadow;
 
-                    // Soft aerial perspective matching scene fog so distant horizon grass blends seamlessly
+                    // Unified coastal aerial perspective matching scene.fog (0x7EC8FA, 0.00042)
                     float camDist = length(cameraPosition - vWorldPos);
-                    float fogFactor = 1.0 - exp(-pow(camDist * 0.00038, 2.0));
-                    srgbCol = mix(srgbCol, vec3(0.549, 0.847, 1.0), clamp(fogFactor, 0.0, 1.0));
+                    float fogFactor = 1.0 - exp(-pow(camDist * 0.00042, 2.0));
+                    srgbCol = mix(srgbCol, vec3(0.494, 0.784, 0.980), clamp(fogFactor, 0.0, 1.0));
 
                     // Convert to linear space so EffectComposer OutputPass applies ACES + sRGB accurately!
                     vec3 linCol = pow(max(srgbCol, 0.0), vec3(2.2));
@@ -882,10 +885,10 @@ export function buildGreenHillWorld(scene, textures) {
                 float foam = surfLine * smoothstep(0.48, 0.88, surfWave) * 0.75;
                 col = mix(col, vec3(0.95, 0.99, 1.0), foam);
 
-                // Soft coastal aerial perspective matching scene fog
+                // Soft coastal aerial perspective matching scene.fog (0x7EC8FA, 0.00042)
                 float camDist = length(cameraPosition - vWPos);
-                float fogFactor = 1.0 - exp(-pow(camDist * 0.00038, 2.0));
-                col = mix(col, vec3(0.549, 0.847, 1.0), clamp(fogFactor, 0.0, 1.0));
+                float fogFactor = 1.0 - exp(-pow(camDist * 0.00042, 2.0));
+                col = mix(col, vec3(0.494, 0.784, 0.980), clamp(fogFactor, 0.0, 1.0));
 
                 // Convert to linear space for OutputPass, then add crisp HDR sun glints for subtle bloom!
                 vec3 linCol = pow(max(col, 0.0), vec3(2.2));
