@@ -484,7 +484,7 @@ export class SoundEngine {
         }
     }
 
-    playSonicLead(t, midi, dur, vol = 0.068, bright = false) {
+    playSonicLead(t, midi, dur, vol = 0.052, bright = false) {
         const freq = midiToFreq(midi);
         const osc1 = this.ctx.createOscillator();
         const osc2 = this.ctx.createOscillator();
@@ -496,23 +496,24 @@ export class SoundEngine {
         osc1.type = 'sawtooth';
         osc2.type = 'triangle';
         osc1.frequency.setValueAtTime(freq, t);
-        osc2.frequency.setValueAtTime(freq * 1.003, t); // warm stereo-like chorus detune
+        osc2.frequency.setValueAtTime(freq * 1.0025, t);
 
-        // Gentle expressive vibrato
-        lfo.frequency.value = 5.4;
+        // Smooth, subtle expressive vibrato
+        lfo.frequency.value = 5.0;
         lfoGain.gain.setValueAtTime(0, t);
-        lfoGain.gain.linearRampToValueAtTime(freq * 0.006, t + 0.14);
+        lfoGain.gain.linearRampToValueAtTime(freq * 0.004, t + 0.16);
         lfo.connect(lfoGain);
         lfoGain.connect(osc1.frequency);
 
+        // Warm, mellow electric-guitar / Sonic synth-brass filter (never piercing!)
         flt.type = 'lowpass';
-        flt.frequency.setValueAtTime(bright ? 3600 : 2400, t);
-        flt.frequency.exponentialRampToValueAtTime(bright ? 1900 : 1200, t + dur);
-        flt.Q.value = 1.6;
+        flt.frequency.setValueAtTime(bright ? 2100 : 1650, t);
+        flt.frequency.exponentialRampToValueAtTime(bright ? 1150 : 880, t + dur);
+        flt.Q.value = 1.2;
 
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(vol, t + 0.014);
-        g.gain.setValueAtTime(vol * 0.85, t + Math.max(0.02, dur * 0.65));
+        g.gain.linearRampToValueAtTime(vol, t + 0.02);
+        g.gain.setValueAtTime(vol * 0.82, t + Math.max(0.03, dur * 0.65));
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
         osc1.connect(flt);
@@ -529,33 +530,28 @@ export class SoundEngine {
         lfo.stop(t + dur + 0.03);
     }
 
-    playSteelPluck(t, midi, dur = 0.24, vol = 0.042) {
+    playSteelPluck(t, midi, dur = 0.22, vol = 0.026) {
         const freq = midiToFreq(midi);
         const osc = this.ctx.createOscillator();
-        const over = this.ctx.createOscillator();
+        const flt = this.ctx.createBiquadFilter();
         const g = this.ctx.createGain();
-        osc.type = 'sine';
-        over.type = 'triangle';
+        osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, t);
-        over.frequency.setValueAtTime(freq * 2.0, t);
 
-        const og = this.ctx.createGain();
-        og.gain.setValueAtTime(0.25, t);
-        og.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-        over.connect(og);
-        og.connect(g);
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(1600, t);
+        flt.frequency.exponentialRampToValueAtTime(650, t + dur);
 
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(vol, t + 0.006);
+        g.gain.linearRampToValueAtTime(vol, t + 0.008);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
-        osc.connect(g);
+        osc.connect(flt);
+        flt.connect(g);
         g.connect(this.bgmBus);
         g.connect(this.echoSend);
         osc.start(t);
-        over.start(t);
         osc.stop(t + dur + 0.02);
-        over.stop(t + dur + 0.02);
     }
 
     // --- LOOK-AHEAD SEQUENCER ---
@@ -572,12 +568,10 @@ export class SoundEngine {
             this.playCrash(t, 0.085);
         }
         if (style === 'bridge') {
-            // Breezy half-time tropical breakdown
             if (s === 0 || s === 10) this.playKick(t, 0.17);
             if (s === 8) this.playSnare(t, 0.095);
             if (s % 2 === 0) this.playHat(t, s % 4 === 0 ? 0.036 : 0.022, s === 14);
         } else {
-            // Upbeat driving Sonic groove
             if (s === 0 || s === 6 || s === 10 || (style.startsWith('chorus') && s === 14)) {
                 this.playKick(t, 0.21);
             }
@@ -598,35 +592,32 @@ export class SoundEngine {
                 s === 6 ? root + 12 :
                 s === 10 ? root + 7 :
                 s === 14 ? root + 12 : root;
-            this.playSlapBass(t, note, stepDur * 1.9, style === 'bridge' ? 0.11 : 0.145);
+            this.playSlapBass(t, note, stepDur * 1.9, style === 'bridge' ? 0.12 : 0.155);
         }
 
         // 3. Warm Rhodes / Synth Pad Chords
         if (s === 0 || (style !== 'bridge' && s === 6) || (style.startsWith('chorus') && s === 12)) {
-            this.playRhodesChord(t, chord, stepDur * (s === 0 ? 5.5 : 4.2), style.startsWith('chorus') ? 0.042 : 0.032);
+            this.playRhodesChord(t, chord, stepDur * (s === 0 ? 5.5 : 4.2), style.startsWith('chorus') ? 0.046 : 0.036);
         }
 
-        // 4. Tropical Steel-Drum / Marimba Sparkle Arpeggios
-        if (style === 'intro' || style === 'verse2' || style === 'bridge' || style === 'bridge_build' || style === 'chorus_hi') {
-            if (s % 2 === 0) {
-                const arpNote = chord[(s / 2) % chord.length] + 12;
-                this.playSteelPluck(t, arpNote, stepDur * 2.2, style === 'intro' ? 0.046 : 0.030);
+        // 4. Subtle Warm Marimba Accent (gentle mid-register offbeat groove, never shrill!)
+        if (style === 'intro' || style === 'bridge' || style === 'bridge_build') {
+            if (s % 4 === 2) {
+                const arpNote = chord[(Math.floor(s / 4)) % chord.length];
+                this.playSteelPluck(t, arpNote, stepDur * 2.2, 0.022);
             }
         }
 
-        // 5. Singing Sonic Lead Melody (with dynamic sustain & octave sparkle on chorus_hi!)
+        // 5. Warm Singing Sonic Lead (dropped an octave into rich guitar/synth-brass register!)
         if (bar.melody) {
             const m = bar.melody[s];
             if (m > 0) {
-                // Measure sustain length until next note or bar end
                 let lenSteps = 1;
                 while (s + lenSteps < 16 && bar.melody[s + lenSteps] === 0 && lenSteps < 4) lenSteps++;
                 const dur = Math.max(stepDur * 1.35, stepDur * lenSteps * 0.92);
                 const isHeroic = style.startsWith('chorus') || style === 'solo';
-                this.playSonicLead(t, m, dur, isHeroic ? 0.068 : 0.056, isHeroic);
-                if (style === 'chorus_hi') {
-                    this.playSteelPluck(t, m + 12, dur * 0.9, 0.024);
-                }
+                // Transpose down 12 semitones from shrill flute range into warm, smooth lead range!
+                this.playSonicLead(t, m - 12, dur, isHeroic ? 0.052 : 0.044, isHeroic);
             }
         }
     }
