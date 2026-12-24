@@ -29,7 +29,7 @@ const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.56;
 pmremGenerator.dispose();
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 3800);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 5200);
 
 // PS4+ HDR Post-Processing Composer (4x MSAA HalfFloat target + selective UnrealBloom + ACES OutputPass!)
 const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
@@ -54,7 +54,7 @@ const greenHill = buildGreenHillWorld(scene, textures);
 const chaoGarden = buildChaoGardenWorld(scene, textures);
 chaoGarden.root.visible = false;
 scene.background = new THREE.Color(0x1E86F8);
-scene.fog = new THREE.FogExp2(0x7EC8FA, 0.00042);
+scene.fog = new THREE.FogExp2(0x7EC8FA, 0.00028);
 
 const sonicModel = createSonicModel();
 scene.add(sonicModel.root);
@@ -640,7 +640,7 @@ async function switchWorld(targetMode) {
 
     if (currentMode === 'greenhill') {
         scene.background = new THREE.Color(0x1E86F8);
-        scene.fog = new THREE.FogExp2(0x7EC8FA, 0.00042);
+        scene.fog = new THREE.FogExp2(0x7EC8FA, 0.00028);
         player.pos.set(0, greenHill.getHeight(0, 12), 12);
         player.yaw = Math.PI;
         cam.yaw = 0;

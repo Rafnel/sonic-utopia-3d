@@ -9,38 +9,44 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 // palm trees, waterfalls, ocean horizon, and Chao Garden Warp Portal!
 // ============================================================================
 
-export const WORLD_RADIUS = 620;
+export const WORLD_RADIUS = 1240;
 
-// Smooth analytical heightfield across a massive 1,240 x 1,240 Green Hill Island!
+// Smooth analytical heightfield across a MASSIVE 2,480 x 2,480 Green Hill Island (ZERO inland water!)
 export function getGreenHillHeight(x, z) {
     // 1. Flat welcoming spawn plaza around (0, 8)
     const distSpawn = Math.hypot(x, z - 8);
     const spawnBlend = Math.min(1, Math.max(0, (distSpawn - 26) / 30));
 
-    // 2. Sweeping Sonic Utopia rolling hills across the entire island
+    // 2. Sweeping Sonic Utopia rolling hills across the entire 2x island (elevated cleanly above sea level!)
     let h =
-        Math.sin(x * 0.015) * Math.cos(z * 0.014) * 14 +
-        Math.sin((x + z) * 0.009) * 11 +
-        Math.cos(x * 0.032 - z * 0.026) * 4.5 +
-        4.2;
+        Math.sin(x * 0.013) * Math.cos(z * 0.012) * 14 +
+        Math.sin((x + z) * 0.0075) * 11 +
+        Math.cos(x * 0.028 - z * 0.022) * 4.2 +
+        14.5;
 
-    // 3. North-South Grand Speed Corridor along x ≈ 0 (connects Spawn -> Loop #1 -> Far North Loop #2 & South Loop #3!)
-    const corridorDist = Math.abs(x);
-    if (z < 290 && z > -410 && corridorDist < 38) {
-        const cFactor = Math.max(0, 1 - corridorDist / 38);
-        const target = 3.2 + Math.sin(z * 0.014) * 3.5;
-        h = h * (1 - cFactor * 0.88) + target * (cFactor * 0.88);
+    // 3. Grand North-South & East-West High-Speed Corridors (carved for 100+ MPH cross-island runs!)
+    const nsDist = Math.abs(x);
+    if (z < 920 && z > -960 && nsDist < 42) {
+        const cFactor = Math.max(0, 1 - nsDist / 42);
+        const target = 6.5 + Math.sin(z * 0.011) * 4.2;
+        h = h * (1 - cFactor * 0.86) + target * (cFactor * 0.86);
+    }
+    const ewDist = Math.abs(z - 10);
+    if (Math.abs(x) < 960 && Math.abs(x) > 36 && ewDist < 38) {
+        const cFactor = Math.max(0, 1 - ewDist / 38);
+        const target = 7.0 + Math.sin(x * 0.012) * 4.0;
+        h = h * (1 - cFactor * 0.82) + target * (cFactor * 0.82);
     }
 
-    // 4. Inner East Speed Bowl around (115, -60)
+    // 4. Inner East Speed Bowl around (115, -60) — raised safely above sea level!
     {
         const bx = (x - 115) / 58;
         const bz = (z + 60) / 68;
         const bDist = Math.hypot(bx, bz);
         if (bDist < 1.35) {
             const bowlProfile = bDist < 0.72
-                ? -12 * (1 - (bDist / 0.72) ** 2) + 4
-                : Math.sin(((bDist - 0.72) / 0.63) * Math.PI) * 24 + 4;
+                ? 2.2 + 12 * (bDist / 0.72) ** 2
+                : Math.sin(((bDist - 0.72) / 0.63) * Math.PI) * 24 + 14;
             const blend = Math.max(0, 1 - Math.max(0, bDist - 0.9) / 0.45);
             h = h * (1 - blend) + bowlProfile * blend;
         }
@@ -52,60 +58,85 @@ export function getGreenHillHeight(x, z) {
         const hz = (z + 110) / 145;
         const hDist = Math.hypot(hx, hz);
         if (hDist < 1.25) {
-            const wall = Math.pow(Math.min(1, Math.abs(hx)), 2.2) * 38;
-            const pipeProfile = -4 + wall;
+            const wall = Math.pow(Math.min(1, Math.abs(hx)), 2.2) * 40;
+            const pipeProfile = 3.5 + wall;
             const blend = Math.max(0, 1 - Math.max(0, hDist - 0.75) / 0.5);
             h = h * (1 - blend) + pipeProfile * blend;
         }
     }
 
-    // 6. West Checkerboard Mesa #1 (-135, -75) & Outer Towering Mesa #2 (-320, -115)
+    // 6. West Checkerboard Mesa Chain: Inner (-135, -75), Towering (-320, -115), & Far West Grand Plateau (-720, -180)!
     {
         const m1 = Math.hypot((x + 135) / 58, (z + 75) / 58);
         if (m1 < 1.2) {
-            const p1 = m1 < 0.55 ? 28 : 28 * (1 - (m1 - 0.55) / 0.65);
+            const p1 = m1 < 0.55 ? 30 : 30 * (1 - (m1 - 0.55) / 0.65);
             h = Math.max(h, p1);
         }
         const m2 = Math.hypot((x + 320) / 76, (z + 115) / 76);
         if (m2 < 1.2) {
-            const p2 = m2 < 0.52 ? 44 : 44 * (1 - (m2 - 0.52) / 0.68);
+            const p2 = m2 < 0.52 ? 46 : 46 * (1 - (m2 - 0.52) / 0.68);
             h = Math.max(h, p2);
+        }
+        const m3 = Math.hypot((x + 720) / 120, (z + 180) / 110);
+        if (m3 < 1.2) {
+            const p3 = m3 < 0.54 ? 58 : 58 * (1 - (m3 - 0.54) / 0.66);
+            h = Math.max(h, p3);
         }
     }
 
-    // 7. Far North Summit Mountain around (0, -455) — epic high-altitude lookout & mega downhill launch!
+    // 7. North Summit Mountain (0, -455) & Far North Alpine Mega-Peak (0, -860)!
     {
         const nDist = Math.hypot(x / 110, (z + 455) / 88);
         if (nDist < 1.18) {
-            const peak = 52 * Math.pow(Math.max(0, 1 - nDist / 1.18), 1.3);
-            h += peak;
+            h += 50 * Math.pow(Math.max(0, 1 - nDist / 1.18), 1.3);
+        }
+        const nFar = Math.hypot(x / 155, (z + 860) / 130);
+        if (nFar < 1.2) {
+            h += 72 * Math.pow(Math.max(0, 1 - nFar / 1.2), 1.3);
         }
     }
 
-    // 8. South Coastal Roller-Coaster Hills & Twin Launch Dunes (±240, +255)
+    // 8. South Roller-Coaster Hills (±240, +255) & Far South Grand Launch Dunes (±540, +620) & (0, +780)!
     {
         const seDist = Math.hypot((x - 240) / 95, (z - 255) / 95);
-        if (seDist < 1.2) {
-            h += 32 * Math.pow(Math.max(0, 1 - seDist / 1.2), 1.4);
-        }
+        if (seDist < 1.2) h += 32 * Math.pow(Math.max(0, 1 - seDist / 1.2), 1.4);
         const swDist = Math.hypot((x + 250) / 95, (z - 245) / 95);
-        if (swDist < 1.2) {
-            h += 30 * Math.pow(Math.max(0, 1 - swDist / 1.2), 1.4);
-        }
+        if (swDist < 1.2) h += 30 * Math.pow(Math.max(0, 1 - swDist / 1.2), 1.4);
+        const sFarE = Math.hypot((x - 540) / 135, (z - 620) / 135);
+        if (sFarE < 1.2) h += 46 * Math.pow(Math.max(0, 1 - sFarE / 1.2), 1.35);
+        const sFarW = Math.hypot((x + 540) / 135, (z - 620) / 135);
+        if (sFarW < 1.2) h += 46 * Math.pow(Math.max(0, 1 - sFarW / 1.2), 1.35);
+        const sPeak = Math.hypot(x / 145, (z - 780) / 120);
+        if (sPeak < 1.2) h += 52 * Math.pow(Math.max(0, 1 - sPeak / 1.2), 1.3);
     }
 
-    // 9. Northeast & Northwest Scenic Highland Peaks (±285, -310)
+    // 9. Far East Super-Speed Crater Bowl (760, 220) & Outer NE/NW Highland Peaks (±640, -580)!
     {
+        const eb = Math.hypot((x - 760) / 140, (z - 220) / 140);
+        if (eb < 1.25) {
+            const prof = eb < 0.72
+                ? 3.0 + 18 * (eb / 0.72) ** 2
+                : Math.sin(((eb - 0.72) / 0.53) * Math.PI) * 34 + 21;
+            const blend = Math.max(0, 1 - Math.max(0, eb - 0.85) / 0.4);
+            h = h * (1 - blend) + prof * blend;
+        }
         const neDist = Math.hypot((x - 285) / 90, (z + 310) / 90);
         if (neDist < 1.15) h += 36 * Math.pow(Math.max(0, 1 - neDist / 1.15), 1.35);
         const nwDist = Math.hypot((x + 285) / 90, (z + 310) / 90);
         if (nwDist < 1.15) h += 38 * Math.pow(Math.max(0, 1 - nwDist / 1.15), 1.35);
+        const neFar = Math.hypot((x - 640) / 145, (z + 580) / 145);
+        if (neFar < 1.2) h += 54 * Math.pow(Math.max(0, 1 - neFar / 1.2), 1.35);
+        const nwFar = Math.hypot((x + 640) / 145, (z + 580) / 145);
+        if (nwFar < 1.2) h += 56 * Math.pow(Math.max(0, 1 - nwFar / 1.2), 1.35);
     }
 
-    // 10. Gentle coastal beach drop-off near outer island rim (r = 560 -> 620)
+    // Guarantee ZERO inland water anywhere inside the island!
+    h = Math.max(1.2, h);
+
+    // 10. Clean coastal beach drop-off ONLY at the outer island rim (r = 1165 -> 1240)
     const rimDist = Math.hypot(x, z);
-    if (rimDist > WORLD_RADIUS - 60) {
-        const t = Math.min(1, (rimDist - (WORLD_RADIUS - 60)) / 65);
+    if (rimDist > WORLD_RADIUS - 75) {
+        const t = Math.min(1, (rimDist - (WORLD_RADIUS - 75)) / 78);
         h = h * (1 - t) + (-14) * t;
     }
 
@@ -433,7 +464,7 @@ export function buildGreenHillWorld(scene, textures) {
         depthWrite: false,
         fog: false
     });
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(3200, 32, 20), skyMat);
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(4600, 32, 20), skyMat);
     root.add(skyDome);
 
     const hemi = new THREE.HemisphereLight(0xB8E6FF, 0x1E6228, 0.95);
@@ -460,7 +491,7 @@ export function buildGreenHillWorld(scene, textures) {
     root.add(fillLight);
 
     // 2. High-Detail Dual-Scale Triplanar Terrain with Bump Relief & Drifting Real-Time Cloud Shadows!
-    const segs = 210;
+    const segs = 260;
     const size = WORLD_RADIUS * 2;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
@@ -626,9 +657,9 @@ export function buildGreenHillWorld(scene, textures) {
                     float sss = pow(clamp(dot(-viewDir, uSunDir), 0.0, 1.0), 3.0) * vHeight * 0.34;
                     srgbCol = srgbCol * vShade * rootAO * cloudShadow + vec3(0.46, 0.80, 0.18) * sss * cloudShadow;
 
-                    // Unified coastal aerial perspective matching scene.fog (0x7EC8FA, 0.00042)
+                    // Unified coastal aerial perspective matching scene.fog (0x7EC8FA, 0.00028)
                     float camDist = length(cameraPosition - vWorldPos);
-                    float fogFactor = 1.0 - exp(-pow(camDist * 0.00042, 2.0));
+                    float fogFactor = 1.0 - exp(-pow(camDist * 0.00028, 2.0));
                     srgbCol = mix(srgbCol, vec3(0.494, 0.784, 0.980), clamp(fogFactor, 0.0, 1.0));
 
                     // Convert to linear space so EffectComposer OutputPass applies ACES + sRGB accurately!
@@ -796,31 +827,32 @@ export function buildGreenHillWorld(scene, textures) {
     }
 
     const bush1List = [], bushBerryList = [], fernList = [], rock1List = [], rock2List = [], flowerList = [];
-    for (let i = 0; i < 3600; i++) {
+    for (let i = 0; i < 6800; i++) {
         const ang = i * 2.39996;
-        const rad = 16 + Math.pow(i / 3600, 0.62) * (WORLD_RADIUS - 72);
+        const rad = 18 + Math.pow(i / 6800, 0.56) * (WORLD_RADIUS - 110);
         const gx = Math.cos(ang) * rad;
         const gz = Math.sin(ang) * rad;
-        if (Math.abs(gx) < 12 && gz < 280 && gz > -380) continue;
+        if (Math.abs(gx) < 16 && gz < 920 && gz > -960) continue;
+        if (Math.abs(gz - 10) < 16 && Math.abs(gx) < 960) continue;
         const gy = getGreenHillHeight(gx, gz);
-        if (gy < -1.5) continue;
+        if (gy < 0.8) continue;
         const n = getGreenHillNormal(gx, gz);
         if (n.y < 0.87) continue;
 
-        if (i % 9 === 0 && bush1List.length + bushBerryList.length < 340) {
+        if (i % 9 === 0 && bush1List.length + bushBerryList.length < 680) {
             const s = 0.8 + (i % 5) * 0.16;
             const entry = { x: gx, y: gy - 0.18, z: gz, ry: i * 1.1, s };
             if (i % 2 === 0) bush1List.push(entry);
             else bushBerryList.push(entry);
-        } else if (i % 13 === 4 && fernList.length < 220) {
+        } else if (i % 13 === 4 && fernList.length < 440) {
             const s = 0.85 + (i % 4) * 0.18;
             fernList.push({ x: gx, y: gy - 0.12, z: gz, ry: i * 1.7, s });
-        } else if (i % 11 === 2 && rock1List.length + rock2List.length < 220) {
+        } else if (i % 11 === 2 && rock1List.length + rock2List.length < 440) {
             const s = 0.75 + (i % 5) * 0.24;
             const entry = { x: gx, y: gy - 0.28, z: gz, rx: (i % 3) * 0.08, ry: i * 1.3, rz: (i % 4) * 0.06, s };
             if (i % 2 === 0) rock1List.push(entry);
             else rock2List.push(entry);
-        } else if (i % 5 === 1 && flowerList.length < 480) {
+        } else if (i % 5 === 1 && flowerList.length < 850) {
             const s = 0.85 + (i % 4) * 0.18;
             flowerList.push({ x: gx, y: gy - 0.08, z: gz, ry: i * 0.8, s });
         }
@@ -882,9 +914,9 @@ export function buildGreenHillWorld(scene, textures) {
                 vec3 V = normalize(cameraPosition - vWPos);
                 float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
 
-                // Turquoise coastal shallows -> rich sapphire deep ocean
+                // Turquoise coastal shallows -> rich sapphire deep ocean (surrounding 2x island!)
                 float dist = length(p);
-                float deepT = smoothstep(540.0, 1280.0, dist);
+                float deepT = smoothstep(1160.0, 2300.0, dist);
                 vec3 shallowCol = vec3(0.05, 0.74, 0.88);
                 vec3 deepCol    = vec3(0.02, 0.26, 0.62);
                 vec3 skyRefl    = vec3(0.62, 0.89, 1.0);
@@ -894,15 +926,15 @@ export function buildGreenHillWorld(scene, textures) {
                 col += vec3(0.24, 0.72, 0.82) * c * 0.45;
                 col = mix(col, skyRefl, fresnel * 0.58);
 
-                // Animated white coastal surf foam near the island shoreline
-                float surfLine = smoothstep(635.0, 565.0, dist) * smoothstep(515.0, 565.0, dist);
+                // Animated white coastal surf foam ONLY around the outer island coastline (r ≈ 1200)
+                float surfLine = smoothstep(1265.0, 1185.0, dist) * smoothstep(1125.0, 1185.0, dist);
                 float surfWave = sin(dist * 0.42 - uTime * 2.4 + noise(p * 0.05) * 3.5) * 0.5 + 0.5;
                 float foam = surfLine * smoothstep(0.48, 0.88, surfWave) * 0.75;
                 col = mix(col, vec3(0.95, 0.99, 1.0), foam);
 
-                // Soft coastal aerial perspective matching scene.fog (0x7EC8FA, 0.00042)
+                // Soft coastal aerial perspective matching scene.fog (0x7EC8FA, 0.00028)
                 float camDist = length(cameraPosition - vWPos);
-                float fogFactor = 1.0 - exp(-pow(camDist * 0.00042, 2.0));
+                float fogFactor = 1.0 - exp(-pow(camDist * 0.00028, 2.0));
                 col = mix(col, vec3(0.494, 0.784, 0.980), clamp(fogFactor, 0.0, 1.0));
 
                 // Convert to linear space for OutputPass, then add crisp HDR sun glints for subtle bloom!
@@ -916,48 +948,48 @@ export function buildGreenHillWorld(scene, textures) {
             }
         `
     });
-    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(5200, 5200), oceanMat);
+    const ocean = new THREE.Mesh(new THREE.PlaneGeometry(9600, 9600), oceanMat);
     ocean.rotation.x = -Math.PI / 2;
     ocean.position.y = -6.2;
     root.add(ocean);
 
-    // 3B. 14 Distant Iconic Green Hill Checkerboard Sea Peaks around the Horizon!
+    // 3B. 18 Distant Iconic Green Hill Checkerboard Sea Peaks surrounding the 2x Island Horizon!
     const peakRockMat = new THREE.MeshStandardMaterial({ map: textures.checkerSoil, roughness: 0.82 });
     const peakCapMat = new THREE.MeshStandardMaterial({ color: 0x26B840, roughness: 0.78 });
-    for (let i = 0; i < 14; i++) {
-        const ang = (i / 14) * Math.PI * 2 + 0.22;
-        const dist = 760 + (i % 3) * 70;
-        const h = 68 + (i % 4) * 26;
-        const r = 34 + (i % 3) * 14;
+    for (let i = 0; i < 18; i++) {
+        const ang = (i / 18) * Math.PI * 2 + 0.18;
+        const dist = 1440 + (i % 3) * 95;
+        const h = 95 + (i % 4) * 34;
+        const r = 48 + (i % 3) * 18;
         const peak = new THREE.Group();
         peak.position.set(Math.cos(ang) * dist, -10, Math.sin(ang) * dist);
         const body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r, h, 7), peakRockMat);
         body.position.y = h * 0.5;
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.58, r * 0.62, 8, 7), peakCapMat);
-        cap.position.y = h + 3.5;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.58, r * 0.62, 10, 7), peakCapMat);
+        cap.position.y = h + 4.5;
         peak.add(body, cap);
         root.add(peak);
     }
 
-    // 4. Shaded Volumetric Multi-Puff Sky Clouds across the huge island sky
+    // 4. Shaded Volumetric Multi-Puff Sky Clouds across the huge 2x island sky
     const cloudMat = new THREE.MeshStandardMaterial({
         color: 0xFFFFFF,
         emissive: 0xD8F0FF,
         emissiveIntensity: 0.32,
         roughness: 0.92
     });
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 48; i++) {
         const cg = new THREE.Group();
-        const ang = (i / 32) * Math.PI * 2;
-        const rad = 260 + (i % 4) * 155;
-        cg.position.set(Math.cos(ang) * rad, 110 + (i % 4) * 24, Math.sin(ang) * rad);
+        const ang = (i / 48) * Math.PI * 2;
+        const rad = 280 + (i % 5) * 240;
+        cg.position.set(Math.cos(ang) * rad, 130 + (i % 4) * 28, Math.sin(ang) * rad);
         cg.rotation.y = -ang + Math.PI * 0.5;
         const puffs = [
-            [-22, -2, 0, 15],
-            [-9, 5, 2, 20],
-            [8, 7, -1, 21],
-            [22, 0, 1, 16],
-            [0, -4, 6, 15]
+            [-26, -2, 0, 18],
+            [-10, 6, 2, 24],
+            [10, 8, -1, 25],
+            [26, 0, 1, 19],
+            [0, -4, 7, 18]
         ];
         for (const [px, py, pz, pr] of puffs) {
             const puff = new THREE.Mesh(new THREE.SphereGeometry(pr, 12, 10), cloudMat);
@@ -968,14 +1000,24 @@ export function buildGreenHillWorld(scene, textures) {
         root.add(cg);
     }
 
-    // 5. 6 Scenic Iconic Green Hill Checkerboard Stone Arches framing exploration routes!
+    // 5. 14 Scenic Iconic Green Hill Checkerboard Stone Arches framing inner & outer speed routes!
     const archSpecs = [
-        { x: 215,  z: -85,  rotY: 0.4,  r: 18 }, // Gateway to East Mega Half-Pipe
-        { x: -225, z: -95,  rotY: -0.3, r: 19 }, // Gateway to West Towering Mesa
-        { x: 160,  z: 165,  rotY: 0.75, r: 17 }, // Southeast Sunset Dunes Arch
-        { x: -175, z: 165,  rotY: -0.7, r: 17 }, // Southwest Coastal Valley Arch
-        { x: 185,  z: -245, rotY: 0.65, r: 18 }, // Northeast Highland Arch
-        { x: -195, z: -245, rotY: -0.6, r: 18 }  // Northwest Highland Arch
+        // Inner ring
+        { x: 215,  z: -85,  rotY: 0.4,  r: 18 },
+        { x: -225, z: -95,  rotY: -0.3, r: 19 },
+        { x: 160,  z: 165,  rotY: 0.75, r: 17 },
+        { x: -175, z: 165,  rotY: -0.7, r: 17 },
+        { x: 185,  z: -245, rotY: 0.65, r: 18 },
+        { x: -195, z: -245, rotY: -0.6, r: 18 },
+        // Outer 2x highways & canyons
+        { x: 0,    z: -620, rotY: 0.0,  r: 24 }, // North Alpine Highway Arch
+        { x: 0,    z: 520,  rotY: 0.0,  r: 22 }, // South Grand Dunes Arch
+        { x: 540,  z: 10,   rotY: 1.57, r: 22 }, // East Speedway Arch
+        { x: -520, z: 10,   rotY: 1.57, r: 22 }, // West Plateau Arch
+        { x: 460,  z: -410, rotY: 0.78, r: 21 }, // Outer NE Highland Arch
+        { x: -460, z: -410, rotY: -0.78,r: 21 }, // Outer NW Highland Arch
+        { x: 420,  z: 440,  rotY: -0.75,r: 21 }, // Outer SE Dunes Arch
+        { x: -420, z: 440,  rotY: 0.75, r: 21 }  // Outer SW Dunes Arch
     ];
     for (const a of archSpecs) {
         const ay = getGreenHillHeight(a.x, a.z);
@@ -983,40 +1025,53 @@ export function buildGreenHillWorld(scene, textures) {
         ag.position.set(a.x, ay - 2, a.z);
         ag.rotation.y = a.rotY;
         const archMesh = new THREE.Mesh(
-            new THREE.TorusGeometry(a.r, 3.6, 10, 22, Math.PI),
+            new THREE.TorusGeometry(a.r, 3.8, 10, 22, Math.PI),
             peakRockMat
         );
         archMesh.castShadow = true;
         archMesh.receiveShadow = true;
         const archGrass = new THREE.Mesh(
-            new THREE.TorusGeometry(a.r + 3.2, 1.4, 8, 22, Math.PI),
+            new THREE.TorusGeometry(a.r + 3.4, 1.5, 8, 22, Math.PI),
             peakCapMat
         );
         ag.add(archMesh, archGrass);
         root.add(ag);
     }
 
-    // 6. 14 Floating Checkerboard Sky Platforms across all regions!
+    // 6. 26 Floating Checkerboard Sky Platforms across inner & outer regions!
     const platforms = [
         // Inner West & East
-        { x: -135, y: 36, z: -75,  w: 24, d: 24 },
-        { x: -82,  y: 25, z: -102, w: 18, d: 18 },
-        { x: 115,  y: 20, z: -135, w: 22, d: 18 },
-        { x: 54,   y: 16, z: -48,  w: 16, d: 16 },
-        // Outer West Towering Mesa Parkour
-        { x: -245, y: 38, z: -95,  w: 20, d: 20 },
-        { x: -320, y: 52, z: -115, w: 28, d: 28 },
-        { x: -380, y: 42, z: -165, w: 20, d: 20 },
-        // Outer East Half-Pipe Sky Deck
-        { x: 310,  y: 34, z: -110, w: 24, d: 24 },
-        { x: 365,  y: 26, z: -45,  w: 20, d: 20 },
-        // Far North Summit Platforms
-        { x: 0,    y: 60, z: -455, w: 26, d: 26 },
-        { x: -55,  y: 34, z: -380, w: 18, d: 18 },
-        { x: 58,   y: 34, z: -380, w: 18, d: 18 },
-        // South Coastal Sky Platforms
-        { x: 240,  y: 42, z: 255,  w: 22, d: 22 },
-        { x: -250, y: 40, z: 245,  w: 22, d: 22 }
+        { x: -135, y: 38, z: -75,  w: 24, d: 24 },
+        { x: -82,  y: 28, z: -102, w: 18, d: 18 },
+        { x: 115,  y: 26, z: -135, w: 22, d: 18 },
+        { x: 54,   y: 20, z: -48,  w: 16, d: 16 },
+        // Outer West Mesas & Far West Plateau
+        { x: -245, y: 40, z: -95,  w: 20, d: 20 },
+        { x: -320, y: 54, z: -115, w: 28, d: 28 },
+        { x: -380, y: 44, z: -165, w: 20, d: 20 },
+        { x: -660, y: 66, z: -155, w: 26, d: 26 },
+        { x: -750, y: 74, z: -210, w: 30, d: 30 },
+        // Outer East Half-Pipe & Far East Crater Sky Decks
+        { x: 310,  y: 38, z: -110, w: 24, d: 24 },
+        { x: 365,  y: 30, z: -45,  w: 20, d: 20 },
+        { x: 760,  y: 44, z: 220,  w: 30, d: 30 },
+        { x: 840,  y: 54, z: 145,  w: 22, d: 22 },
+        // North Summit & Far North Alpine Mega-Peak Sky Decks
+        { x: 0,    y: 66, z: -455, w: 26, d: 26 },
+        { x: -55,  y: 40, z: -380, w: 18, d: 18 },
+        { x: 58,   y: 40, z: -380, w: 18, d: 18 },
+        { x: 0,    y: 94, z: -860, w: 32, d: 32 },
+        { x: -95,  y: 64, z: -760, w: 22, d: 22 },
+        { x: 95,   y: 64, z: -760, w: 22, d: 22 },
+        // South & Far South Grand Dunes Sky Platforms
+        { x: 240,  y: 46, z: 255,  w: 22, d: 22 },
+        { x: -250, y: 44, z: 245,  w: 22, d: 22 },
+        { x: 0,    y: 68, z: 780,  w: 28, d: 28 },
+        { x: 540,  y: 62, z: 620,  w: 26, d: 26 },
+        { x: -540, y: 62, z: 620,  w: 26, d: 26 },
+        // Far NE & NW Highlands
+        { x: 640,  y: 72, z: -580, w: 28, d: 28 },
+        { x: -640, y: 72, z: -580, w: 28, d: 28 }
     ];
     const platSoilMat = new THREE.MeshStandardMaterial({ map: textures.checkerSoil, roughness: 0.8 });
     const platCapMat = new THREE.MeshStandardMaterial({ color: 0x2DD43B, roughness: 0.7 });
@@ -1033,31 +1088,47 @@ export function buildGreenHillWorld(scene, textures) {
         root.add(cap);
     }
 
-    // 7. 18 Speed Dash Panels pointing into every playground & loop!
+    // 7. 34 Speed Dash Panels pointing down every highway, canyon, bowl & summit!
     const dashPads = [
-        // North Grand Speedway (Loop #1 -> Loop #2 -> Summit)
+        // North Grand Speedway (Spawn -> Summit -> Far North Alpine Peak)
         { x: 0,    z: -32,  dirX: 0,     dirZ: -1,    power: 58 },
         { x: -6,   z: -62,  dirX: 0,     dirZ: -1,    power: 64 },
-        { x: 0,    z: -195, dirX: 0,     dirZ: -1,    power: 62 },
+        { x: 0,    z: -195, dirX: 0,     dirZ: -1,    power: 64 },
         { x: -7,   z: -286, dirX: 0,     dirZ: -1,    power: 68 },
-        { x: 0,    z: -385, dirX: 0,     dirZ: -1,    power: 64 },
-        // South Coastal Speedway (Spawn South -> Loop #3 -> Dunes)
+        { x: 0,    z: -385, dirX: 0,     dirZ: -1,    power: 68 },
+        { x: 0,    z: -560, dirX: 0,     dirZ: -1,    power: 72 },
+        { x: 0,    z: -720, dirX: 0,     dirZ: -1,    power: 76 },
+        { x: 18,   z: -835, dirX: 0,     dirZ: 1,     power: 78 }, // Mega downhill launch back south!
+        // South Grand Speedway
         { x: 0,    z: 68,   dirX: 0,     dirZ: 1,     power: 58 },
         { x: -6,   z: 198,  dirX: 0,     dirZ: 1,     power: 64 },
-        { x: 0,    z: 305,  dirX: 0,     dirZ: 1,     power: 62 },
-        // East Bowl & Mega Half-Pipe Canyon
+        { x: 0,    z: 340,  dirX: 0,     dirZ: 1,     power: 68 },
+        { x: 0,    z: 520,  dirX: 0,     dirZ: 1,     power: 72 },
+        { x: 0,    z: 680,  dirX: 0,     dirZ: 1,     power: 74 },
+        // East Speedway, Bowl, Half-Pipe & Far East Crater
         { x: 42,   z: -22,  dirX: 0.85,  dirZ: -0.52, power: 58 },
         { x: 115,  z: -60,  dirX: 0.96,  dirZ: -0.25, power: 66 },
         { x: 255,  z: -95,  dirX: 0.96,  dirZ: -0.25, power: 68 },
         { x: 310,  z: -40,  dirX: 0,     dirZ: -1,    power: 72 },
-        // West Checkerboard Mesas
+        { x: 440,  z: 10,   dirX: 1,     dirZ: 0,     power: 72 },
+        { x: 640,  z: 10,   dirX: 1,     dirZ: 0,     power: 74 },
+        { x: 760,  z: 140,  dirX: 0,     dirZ: 1,     power: 76 },
+        { x: 850,  z: 220,  dirX: -1,    dirZ: 0,     power: 74 },
+        // West Mesas & Far West Plateau Highway
         { x: -48,  z: -24,  dirX: -0.85, dirZ: -0.52, power: 58 },
         { x: -195, z: -85,  dirX: -0.95, dirZ: -0.30, power: 64 },
-        // Diagonal Exploration Highways (NE, NW, SE, SW)
-        { x: 135,  z: -185, dirX: 0.71,  dirZ: -0.71, power: 62 },
-        { x: -145, z: -185, dirX: -0.71, dirZ: -0.71, power: 62 },
-        { x: 130,  z: 135,  dirX: 0.71,  dirZ: 0.71,  power: 62 },
-        { x: -135, z: 135,  dirX: -0.71, dirZ: 0.71,  power: 62 }
+        { x: -420, z: 10,   dirX: -1,    dirZ: 0,     power: 70 },
+        { x: -620, z: 10,   dirX: -1,    dirZ: 0,     power: 74 },
+        { x: -720, z: -90,  dirX: 0,     dirZ: -1,    power: 74 },
+        // Diagonal Exploration Highways (Inner & Outer NE, NW, SE, SW)
+        { x: 135,  z: -185, dirX: 0.71,  dirZ: -0.71, power: 64 },
+        { x: -145, z: -185, dirX: -0.71, dirZ: -0.71, power: 64 },
+        { x: 130,  z: 135,  dirX: 0.71,  dirZ: 0.71,  power: 64 },
+        { x: -135, z: 135,  dirX: -0.71, dirZ: 0.71,  power: 64 },
+        { x: 420,  z: -390, dirX: 0.71,  dirZ: -0.71, power: 72 },
+        { x: -420, z: -390, dirX: -0.71, dirZ: -0.71, power: 72 },
+        { x: 390,  z: 420,  dirX: 0.71,  dirZ: 0.71,  power: 72 },
+        { x: -390, z: 420,  dirX: -0.71, dirZ: 0.71,  power: 72 }
     ];
     const dashMat = new THREE.MeshStandardMaterial({
         map: textures.dashPanel,
@@ -1077,24 +1148,38 @@ export function buildGreenHillWorld(scene, textures) {
         dp.cooldown = 0;
     }
 
-    // 8. 16 Red & Yellow 3D Springs launching onto mesas, bowls, and sky platforms!
+    // 8. 30 Red & Yellow 3D Springs launching onto mesas, bowls, dunes, and sky platforms!
     const springs = [
         { x: -95,  z: -54,  power: 46 },
         { x: -112, z: -96,  power: 46 },
         { x: -270, z: -98,  power: 54 },
         { x: -348, z: -135, power: 52 },
+        { x: -610, z: -140, power: 58 },
+        { x: -720, z: -245, power: 60 },
         { x: 58,   z: -36,  power: 40 },
         { x: 115,  z: -110, power: 50 },
         { x: 265,  z: -115, power: 54 },
         { x: 355,  z: -115, power: 54 },
+        { x: 690,  z: 220,  power: 58 },
+        { x: 830,  z: 220,  power: 58 },
+        { x: 760,  z: 295,  power: 58 },
         { x: 22,   z: -168, power: 50 },
         { x: -24,  z: -395, power: 56 },
         { x: 28,   z: -430, power: 58 },
+        { x: -45,  z: -740, power: 62 },
+        { x: 45,   z: -740, power: 62 },
+        { x: 0,    z: -910, power: 64 },
         { x: -26,  z: 28,   power: 38 },
         { x: 210,  z: 225,  power: 52 },
         { x: -220, z: 215,  power: 52 },
+        { x: 490,  z: 580,  power: 58 },
+        { x: -490, z: 580,  power: 58 },
+        { x: 0,    z: 710,  power: 60 },
         { x: 265,  z: -285, power: 52 },
-        { x: -265, z: -285, power: 52 }
+        { x: -265, z: -285, power: 52 },
+        { x: 585,  z: -535, power: 60 },
+        { x: -585, z: -535, power: 60 },
+        { x: 0,    z: 860,  power: 58 }
     ];
     const spBaseMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, metalness: 0.3 });
     const spCoilMat = new THREE.MeshStandardMaterial({ color: 0xCBD5E1, metalness: 0.6 });
@@ -1115,7 +1200,7 @@ export function buildGreenHillWorld(scene, textures) {
         root.add(sg);
     }
 
-    // 9. 320+ Spinning 3D Golden Rings guiding high-speed runs in every direction!
+    // 9. 650+ Spinning 3D Golden Rings guiding high-speed runs across the entire 2x island!
     const rings = [];
     const ringGeo = new THREE.TorusGeometry(0.72, 0.18, 12, 22);
     const ringMat = new THREE.MeshStandardMaterial({
@@ -1133,23 +1218,34 @@ export function buildGreenHillWorld(scene, textures) {
     }
 
     // Opening sweeping ring ribbon straight down the North Speedway!
-    for (let i = 0; i < 22; i++) {
-        const z = -12 - i * 5.2;
+    for (let i = 0; i < 24; i++) {
+        const z = -12 - i * 5.4;
         addRing(0, getGreenHillHeight(0, z) + 1.8, z);
     }
-    // North Speedway ribbon (Loop #1 -> Loop #2 -> Far North Summit)
-    for (let i = 0; i < 24; i++) {
-        const rz = -140 - i * 6.5;
-        const rx = Math.sin(i * 0.35) * 10;
+    // Extended North Speedway ribbon all the way to Far North Alpine Peak (-860)
+    for (let i = 0; i < 55; i++) {
+        const rz = -150 - i * 12.5;
+        const rx = Math.sin(i * 0.28) * 14;
         addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
     }
-    // South Coastal Speedway ribbon (Spawn -> Loop #3 -> South Coast)
-    for (let i = 0; i < 22; i++) {
-        const rz = 42 + i * 7.2;
-        const rx = Math.sin(i * 0.32) * 8;
+    // Extended South Speedway ribbon all the way to Far South Peak (+780)
+    for (let i = 0; i < 50; i++) {
+        const rz = 42 + i * 14.0;
+        const rx = Math.sin(i * 0.28) * 12;
         addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
     }
-    // East Speed Bowl rim + Outer East Mega Half-Pipe Canyon rails
+    // Grand East-West Highway ribbons (±900)
+    for (let i = 0; i < 42; i++) {
+        const rx = 55 + i * 19.5;
+        const rz = 10 + Math.sin(i * 0.3) * 14;
+        addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
+    }
+    for (let i = 0; i < 42; i++) {
+        const rx = -55 - i * 19.5;
+        const rz = 10 + Math.cos(i * 0.3) * 14;
+        addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
+    }
+    // Inner East Speed Bowl rim + Outer East Half-Pipe + Far East Crater rim
     for (let i = 0; i < 20; i++) {
         const a = (i / 20) * Math.PI * 2;
         const rx = 115 + Math.cos(a) * 46;
@@ -1160,12 +1256,11 @@ export function buildGreenHillWorld(scene, textures) {
         const rz = -190 + i * 8.5;
         addRing(310, getGreenHillHeight(310, rz) + 2.0, rz);
     }
-    // West Mesa Highway (Spawn -> Mesa #1 -> Towering Mesa #2)
-    for (let i = 0; i < 24; i++) {
-        const t = i / 23;
-        const rx = -24 - t * 296;
-        const rz = -14 - t * 102;
-        addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
+    for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        const rx = 760 + Math.cos(a) * 105;
+        const rz = 220 + Math.sin(a) * 105;
+        addRing(rx, getGreenHillHeight(rx, rz) + 2.2, rz);
     }
     // Sky platform bonus rings
     for (const p of platforms) {
@@ -1174,21 +1269,21 @@ export function buildGreenHillWorld(scene, textures) {
             addRing(p.x + Math.cos(a) * 5.0, p.y + 2.2, p.z + Math.sin(a) * 5.0);
         }
     }
-    // Outer island 16-compass-point scenic ring ribbons
-    for (let c = 0; c < 16; c++) {
-        const ang = (c / 16) * Math.PI * 2;
-        const dist = 260 + (c % 2) * 145;
+    // 24-compass-point outer scenic ring ribbons across the whole 2x island!
+    for (let c = 0; c < 24; c++) {
+        const ang = (c / 24) * Math.PI * 2;
+        const dist = 340 + (c % 3) * 240;
         const cx = Math.cos(ang) * dist;
         const cz = Math.sin(ang) * dist;
-        for (let k = 0; k < 5; k++) {
-            const rx = cx + Math.cos(ang + 1.35) * (k - 2) * 5.5;
-            const rz = cz + Math.sin(ang + 1.35) * (k - 2) * 5.5;
+        for (let k = 0; k < 6; k++) {
+            const rx = cx + Math.cos(ang + 1.35) * (k - 2.5) * 6.0;
+            const rz = cz + Math.sin(ang + 1.35) * (k - 2.5) * 6.0;
             const ry = getGreenHillHeight(rx, rz);
-            if (ry > -2) addRing(rx, ry + 2.0, rz);
+            if (ry > 0.5) addRing(rx, ry + 2.0, rz);
         }
     }
 
-    // 10. 28 Patrolling 3D Badniks using Authentic Game-Ripped GLB Models (Egg Keeper, Buzz Bomber, Spinner!)
+    // 10. 56 Patrolling 3D Badniks using Authentic Game-Ripped GLB Models (Egg Keeper, Buzz Bomber, Spinner!)
     const badniks = [];
     const freedFlickies = [];
     const gltfLoader = new GLTFLoader();
@@ -1244,29 +1339,43 @@ export function buildGreenHillWorld(scene, textures) {
     }
 
     const badnikSpecs = [
-        // Central & Loop #1
+        // Central & Inner Valleys
         { type: 'motobug', x: 24,   z: -26,  range: 10, speed: 6 },
         { type: 'motobug', x: -24,  z: -42,  range: 10, speed: 6.5 },
         { type: 'buzzer',  x: 42,   z: -32,  yOff: 6,  range: 14, speed: 7 },
         { type: 'spinner', x: 58,   z: -42,  yOff: 9,  range: 14, speed: 7 },
         { type: 'buzzer',  x: 74,   z: -50,  yOff: 11, range: 14, speed: 7 },
-        // East Bowl & Mega Half-Pipe
+        // East Bowl, Half-Pipe & Far East Crater
         { type: 'motobug', x: 112,  z: -44,  range: 20, speed: 7 },
         { type: 'motobug', x: 285,  z: -95,  range: 26, speed: 8 },
         { type: 'buzzer',  x: 310,  z: -130, yOff: 10, range: 20, speed: 7.5 },
         { type: 'spinner', x: 335,  z: -80,  yOff: 12, range: 20, speed: 7.5 },
-        // West Mesas
+        { type: 'motobug', x: 540,  z: 25,   range: 28, speed: 8 },
+        { type: 'buzzer',  x: 680,  z: 180,  yOff: 9,  range: 24, speed: 7.5 },
+        { type: 'spinner', x: 760,  z: 220,  yOff: 12, range: 28, speed: 8 },
+        { type: 'motobug', x: 840,  z: 260,  range: 28, speed: 8 },
+        { type: 'buzzer',  x: 920,  z: -40,  yOff: 10, range: 26, speed: 7.5 },
+        // West Mesas & Far West Plateau
         { type: 'motobug', x: -85,  z: -55,  range: 18, speed: 6.5 },
         { type: 'spinner', x: -115, z: -70,  yOff: 8,  range: 14, speed: 6.5 },
         { type: 'motobug', x: -240, z: -98,  range: 22, speed: 7 },
         { type: 'buzzer',  x: -290, z: -115, yOff: 12, range: 18, speed: 7 },
         { type: 'motobug', x: -345, z: -130, range: 22, speed: 7.5 },
-        // Far North Speedway & Summit
+        { type: 'motobug', x: -540, z: 20,   range: 28, speed: 8 },
+        { type: 'buzzer',  x: -660, z: -140, yOff: 10, range: 24, speed: 7.5 },
+        { type: 'spinner', x: -720, z: -180, yOff: 12, range: 26, speed: 8 },
+        { type: 'motobug', x: -860, z: 120,  range: 28, speed: 8 },
+        // North Speedway, Summit & Far North Alpine Peak
         { type: 'motobug', x: 0,    z: -215, range: 24, speed: 7.5 },
         { type: 'buzzer',  x: 16,   z: -245, yOff: 8,  range: 16, speed: 7 },
         { type: 'motobug', x: -18,  z: -395, range: 24, speed: 8 },
         { type: 'spinner', x: 0,    z: -430, yOff: 11, range: 20, speed: 7.5 },
-        // South Coastal Speedway & Dunes
+        { type: 'motobug', x: 24,   z: -620, range: 28, speed: 8 },
+        { type: 'buzzer',  x: -30,  z: -740, yOff: 10, range: 24, speed: 7.5 },
+        { type: 'spinner', x: 0,    z: -840, yOff: 12, range: 26, speed: 8 },
+        { type: 'motobug', x: 140,  z: -860, range: 26, speed: 8 },
+        { type: 'motobug', x: -140, z: -860, range: 26, speed: 8 },
+        // South Speedway & Far South Grand Dunes
         { type: 'motobug', x: -35,  z: 42,   range: 18, speed: 6 },
         { type: 'motobug', x: 45,   z: 36,   range: 18, speed: 6 },
         { type: 'motobug', x: 0,    z: 145,  range: 22, speed: 7 },
@@ -1275,9 +1384,23 @@ export function buildGreenHillWorld(scene, textures) {
         { type: 'spinner', x: 245,  z: 265,  yOff: 10, range: 18, speed: 7 },
         { type: 'motobug', x: -225, z: 220,  range: 26, speed: 7.5 },
         { type: 'buzzer',  x: -255, z: 255,  yOff: 10, range: 18, speed: 7 },
-        // NE & NW Highlands
+        { type: 'motobug', x: 0,    z: 480,  range: 28, speed: 8 },
+        { type: 'buzzer',  x: 35,   z: 640,  yOff: 10, range: 24, speed: 7.5 },
+        { type: 'spinner', x: 0,    z: 760,  yOff: 12, range: 26, speed: 8 },
+        { type: 'motobug', x: 520,  z: 580,  range: 28, speed: 8 },
+        { type: 'buzzer',  x: 560,  z: 640,  yOff: 10, range: 22, speed: 7.5 },
+        { type: 'motobug', x: -520, z: 580,  range: 28, speed: 8 },
+        { type: 'spinner', x: -560, z: 640,  yOff: 10, range: 22, speed: 7.5 },
+        // Inner & Outer NE/NW Highlands
         { type: 'motobug', x: 265,  z: -295, range: 24, speed: 7.5 },
-        { type: 'motobug', x: -265, z: -295, range: 24, speed: 7.5 }
+        { type: 'motobug', x: -265, z: -295, range: 24, speed: 7.5 },
+        { type: 'motobug', x: 580,  z: -520, range: 28, speed: 8 },
+        { type: 'buzzer',  x: 640,  z: -580, yOff: 11, range: 24, speed: 7.5 },
+        { type: 'spinner', x: 700,  z: -620, yOff: 12, range: 24, speed: 8 },
+        { type: 'motobug', x: -580, z: -520, range: 28, speed: 8 },
+        { type: 'buzzer',  x: -640, z: -580, yOff: 11, range: 24, speed: 7.5 },
+        { type: 'spinner', x: -700, z: -620, yOff: 12, range: 24, speed: 8 },
+        { type: 'motobug', x: 880,  z: -320, range: 28, speed: 8 }
     ];
     for (const s of badnikSpecs) {
         const mesh = new THREE.Group();
@@ -1349,26 +1472,27 @@ export function buildGreenHillWorld(scene, textures) {
         });
     }
 
-    // 11. 145 Authentic 3D GLB Tropical Palm Trees & Sunflowers across the entire island!
+    // 11. 320 Authentic 3D GLB Tropical Palm Trees & Sunflowers across the entire 2x island!
     const palmCoords = [
         // Classic spawn & inner valley
         [-22, 16], [24, 14], [-30, -14], [30, -10], [-52, 8], [55, 16],
         [-24, -76], [28, -82], [68, -16], [155, -35], [162, -88], [62, -125],
         [-75, -18], [-155, -42], [-148, -108], [-48, -145], [48, -155]
     ];
-    for (let i = 0; i < 130; i++) {
+    for (let i = 0; i < 305; i++) {
         const ang = i * 2.39996;
-        const rad = 32 + Math.pow(i / 130, 0.62) * (WORLD_RADIUS - 110);
+        const rad = 34 + Math.pow(i / 305, 0.56) * (WORLD_RADIUS - 140);
         const px = Math.cos(ang) * rad;
         const pz = Math.sin(ang) * rad;
-        if (Math.abs(px) < 22 && pz < 290 && pz > -385) continue;
+        if (Math.abs(px) < 24 && pz < 920 && pz > -960) continue;
+        if (Math.abs(pz - 10) < 22 && Math.abs(px) < 960) continue;
         palmCoords.push([px, pz]);
     }
     const palm1List = [], palm2List = [];
     for (let i = 0; i < palmCoords.length; i++) {
         const [px, pz] = palmCoords[i];
         const py = getGreenHillHeight(px, pz);
-        if (py < -2.2) continue;
+        if (py < 0.8) continue;
         const n = getGreenHillNormal(px, pz);
         if (n.y < 0.85) continue;
         const s = 0.88 + (i % 4) * 0.14;
@@ -1376,7 +1500,7 @@ export function buildGreenHillWorld(scene, textures) {
         if (i % 2 === 0) palm1List.push(entry);
         else palm2List.push(entry);
 
-        if (i % 3 === 0) {
+        if (i % 5 === 0) {
             const fl = createSunflower(0.95 + (i % 2) * 0.25);
             const fx = px + 5.5;
             const fz = pz + 3.2;
@@ -1388,16 +1512,17 @@ export function buildGreenHillWorld(scene, textures) {
     spawnInstancedNature('./assets/nature/PalmTree_1.glb', 17.5, palm1List, true);
     spawnInstancedNature('./assets/nature/PalmTree_2.glb', 16.5, palm2List, true);
 
-    // 11B. 125 Authentic 3D GLB Broadleaf Island Trees forming rich hillside forest groves!
+    // 11B. 280 Authentic 3D GLB Broadleaf Island Trees forming rich hillside forest groves!
     const tree1List = [], tree2List = [];
-    for (let i = 0; i < 125; i++) {
+    for (let i = 0; i < 280; i++) {
         const ang = i * 2.39996 + 0.55;
-        const rad = 26 + Math.pow(i / 125, 0.62) * (WORLD_RADIUS - 115);
+        const rad = 28 + Math.pow(i / 280, 0.56) * (WORLD_RADIUS - 145);
         const tx = Math.cos(ang) * rad;
         const tz = Math.sin(ang) * rad;
-        if (Math.abs(tx) < 22 && tz < 290 && tz > -385) continue;
+        if (Math.abs(tx) < 24 && tz < 920 && tz > -960) continue;
+        if (Math.abs(tz - 10) < 22 && Math.abs(tx) < 960) continue;
         const ty = getGreenHillHeight(tx, tz);
-        if (ty < 0.2) continue;
+        if (ty < 0.8) continue;
         const n = getGreenHillNormal(tx, tz);
         if (n.y < 0.87) continue;
         const s = 0.85 + (i % 4) * 0.16;
