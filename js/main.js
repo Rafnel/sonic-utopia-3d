@@ -1077,19 +1077,19 @@ function stepPhysics(dt, time) {
 
         // Check nearest Chao
         let closestChao = null;
-        let closestDist = 4.5;
+        let closestDist = 5.5;
         for (const c of chaoGarden.chaoEntities) {
             const d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
             if (d < closestDist) { closestDist = d; closestChao = c; }
         }
 
-        // Check Black Market Kiosk
+        // Check Black Market Cottage Pavilion
         const shopDist = Math.hypot(player.pos.x - chaoGarden.shopPos.x, player.pos.z - chaoGarden.shopPos.z);
 
         // Check Fruit Palm Trees
         let nearTree = null;
         for (const ft of chaoGarden.fruitTrees) {
-            if (ft.hasFruit && Math.hypot(player.pos.x - ft.x, player.pos.z - ft.z) < 4.2) {
+            if (ft.hasFruit && Math.hypot(player.pos.x - ft.x, player.pos.z - ft.z) < 4.8) {
                 nearTree = ft;
                 break;
             }
@@ -1101,7 +1101,7 @@ function stepPhysics(dt, time) {
                 chao: closestChao.data,
                 label: closestChao.data.stage === 'egg' ? `HATCH ${closestChao.data.name.toUpperCase()}` : `PET ${closestChao.data.name.toUpperCase()}`
             };
-        } else if (shopDist < 5.5) {
+        } else if (shopDist < 9.5) {
             nearestPrompt = { type: 'shop', label: 'OPEN BLACK MARKET' };
         } else if (nearTree) {
             nearestPrompt = { type: 'tree', tree: nearTree, label: 'SHAKE FRUIT TREE' };
@@ -1234,6 +1234,13 @@ const btnOpenChao = document.getElementById('btn-open-chao');
 const btnInteract = document.getElementById('btn-interact');
 const promptPill = document.getElementById('prompt-pill');
 const toastEl = document.getElementById('toast');
+
+promptPill.addEventListener('pointerdown', (e) => {
+    audio.init();
+    e.preventDefault();
+    e.stopPropagation();
+    keys.interactPressed = true;
+});
 
 let toastTimer = null;
 function showToast(msg) {

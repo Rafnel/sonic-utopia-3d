@@ -691,15 +691,41 @@ export function buildChaoGardenWorld(scene, textures) {
         hearts.push({ mesh: h, life: 1.1 });
     }
 
+    function chaoVisualKey(d) {
+        const tier = (d.alignment || 0) >= 25 ? 'H' : (d.alignment || 0) <= -25 ? 'D' : 'N';
+        return `${d.stage}|${d.variant}|${d.hat || ''}|${tier}|${chaoGlbTemplate ? '1' : '0'}`;
+    }
+
     function syncChaoList(chaoList) {
         lastSyncedList = chaoList || [];
-        const oldPos = new Map(chaoEntities.map((c) => [c.data.id, { x: c.x, z: c.z, yaw: c.yaw }]));
-        while (chaoContainer.children.length > 0) chaoContainer.remove(chaoContainer.children[0]);
-        chaoEntities.length = 0;
+        const existingById = new Map(chaoEntities.map((c) => [c.data.id, c]));
+        const nextIds = new Set(lastSyncedList.map((d) => d.id));
+
+        // Remove Chao no longer in list
+        for (let i = chaoEntities.length - 1; i >= 0; i--) {
+            if (!nextIds.has(chaoEntities[i].data.id)) {
+                chaoContainer.remove(chaoEntities[i].mesh);
+                chaoEntities.splice(i, 1);
+            }
+        }
 
         for (let i = 0; i < lastSyncedList.length; i++) {
             const data = lastSyncedList[i];
-            const prev = oldPos.get(data.id);
+            const prev = existingById.get(data.id);
+            const vKey = chaoVisualKey(data);
+
+            // Fast path: if visual appearance hasn't changed (e.g. petting or stat gain), update data in-place with ZERO hitch!
+            if (prev && prev.visualKey === vKey) {
+                prev.data = data;
+                continue;
+            }
+
+            if (prev) {
+                chaoContainer.remove(prev.mesh);
+                const idx = chaoEntities.indexOf(prev);
+                if (idx >= 0) chaoEntities.splice(idx, 1);
+            }
+
             const sx = prev ? prev.x : (Number.isFinite(data.pos_x) ? data.pos_x : (i - 1) * 5);
             const sz = prev ? prev.z : (Number.isFinite(data.pos_z) ? data.pos_z : 6 + (i % 3) * 3);
             const mesh = buildChaoInstance(data);
@@ -709,6 +735,7 @@ export function buildChaoGardenWorld(scene, textures) {
 
             chaoEntities.push({
                 data,
+                visualKey: vKey,
                 mesh,
                 x: sx,
                 y: sy,
@@ -718,8 +745,17 @@ export function buildChaoGardenWorld(scene, textures) {
                 targetZ: sz,
                 stateTimer: 1 + Math.random() * 3,
                 moving: false,
-                excitedTimer: 0
+                excitedTimer: prev ? prev.excitedTimer : 0
             });
+        }
+    }
+
+    function celebrateChao(chaoId) {
+        const c = chaoEntities.find((x) => x.data.id === chaoId);
+        if (!c) return;
+        c.excitedTimer = 1.4;
+        for (let i = 0; i < 4; i++) {
+            spawnHeart(c.x, c.y, c.z);
         }
     }
 
@@ -733,6 +769,7 @@ export function buildChaoGardenWorld(scene, textures) {
         chaoEntities,
         syncChaoList,
         spawnHeart,
+        celebrateChao,
         getHeight: getChaoGardenHeight,
         getNormal: getChaoGardenNormal,
         update(dt, time) {
