@@ -1248,9 +1248,6 @@ function updateCamera(dt) {
 // HUD, TOASTS & CHAO CARE / BLACK MARKET MODAL
 // ============================================================================
 const hudRings = document.getElementById('hud-rings');
-const hudBank = document.getElementById('hud-bank');
-const hudSpeed = document.getElementById('hud-speed');
-const hudSpeedFill = document.getElementById('hud-speed-fill');
 const hudZone = document.getElementById('hud-zone');
 const btnSwitchWorld = document.getElementById('btn-switch-world');
 const btnOpenChao = document.getElementById('btn-open-chao');
@@ -1274,7 +1271,7 @@ function showToast(msg) {
 }
 
 function updateAccountHud() {
-    hudBank.textContent = accountState.user.rings ?? 0;
+    // Banked rings remain visible in the Chao & Black Market modal
 }
 
 function updateModeUI() {
@@ -1284,7 +1281,6 @@ function updateModeUI() {
     btnOpenChao.style.display = isGarden ? 'inline-flex' : 'none';
     document.getElementById('btn-roll').style.display = isGarden ? 'none' : 'flex';
     btnInteract.style.display = isGarden ? 'flex' : 'none';
-    document.getElementById('speed-pill').style.display = isGarden ? 'none' : 'flex';
     document.getElementById('rings-pill').style.display = isGarden ? 'none' : 'flex';
 }
 
@@ -1506,8 +1502,6 @@ function animate(now) {
     // Live HUD updates
     hudRings.textContent = sessionRings;
     const mph = Math.round(player.horizSpeed * 1.4);
-    hudSpeed.textContent = `${mph} MPH`;
-    hudSpeedFill.style.width = `${Math.min(100, (player.horizSpeed / 95) * 100)}%`;
     const speedLinesEl = document.getElementById('speed-lines');
     if (speedLinesEl) {
         const lineAlpha = currentMode === 'greenhill' ? Math.max(0, Math.min(0.85, (mph - 68) / 48)) : 0;
