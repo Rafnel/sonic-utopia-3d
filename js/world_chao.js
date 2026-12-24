@@ -11,12 +11,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 export const GARDEN_RADIUS = 44;
 
 export function getChaoGardenHeight(x, z) {
-    // Central sunken turquoise swimming pond around (0, -6) radius ~12
-    const pondDist = Math.hypot(x, z + 6);
+    // Central sunken turquoise swimming pond extending right under the waterfall at (0, -10.5)!
+    const pondDist = Math.hypot(x, z + 10.5);
     let h = 1.6;
-    if (pondDist < 13) {
-        const t = Math.max(0, 1 - pondDist / 13);
-        h = 1.6 - t * t * 2.5;
+    if (pondDist < 14.5) {
+        const t = Math.max(0, 1 - pondDist / 14.5);
+        h = 1.6 - t * t * 2.6;
     } else {
         h = 1.6 + Math.sin(x * 0.09) * Math.cos(z * 0.09) * 1.1;
     }
@@ -487,14 +487,15 @@ export function buildChaoGardenWorld(scene, textures) {
     });
     const pondWater = new THREE.Mesh(pondGeo, pondMat);
     pondWater.rotation.x = -Math.PI / 2;
-    pondWater.position.set(0, 0.72, -7.5);
+    pondWater.position.set(0, 0.76, -10.5);
     root.add(pondWater);
 
     // 3. Sculpted Rocky Cliff Cove + Curved 3D GLSL Cascading Waterfall & Rising Mist!
     const cliffMat = new THREE.MeshStandardMaterial({
-        map: textures.palmBark,
-        color: 0xA67B5B,
-        roughness: 0.9
+        color: 0x9B785A,
+        bumpMap: textures.grassBump,
+        bumpScale: 0.45,
+        roughness: 0.92
     });
     const rockCluster = new THREE.Group();
     const mainCliff = new THREE.Mesh(new THREE.DodecahedronGeometry(9.5, 2), cliffMat);
