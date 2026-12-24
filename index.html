@@ -254,6 +254,49 @@
         }
         .shop-item-name { font-weight: 700; font-size: 13px; }
         .shop-item-desc { font-size: 11px; color: #94A3B8; }
+        /* Interactive 4-Biome Open-World Map Modal */
+        #map-modal {
+            position: fixed; inset: 0; z-index: 36;
+            display: none; align-items: center; justify-content: center;
+            background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(8px);
+            padding: 12px;
+        }
+        #map-modal.open { display: flex; }
+        .map-panel {
+            width: min(620px, 96vw); max-height: 92vh; overflow-y: auto;
+            background: rgba(15, 23, 42, 0.96);
+            border: 1.5px solid rgba(56, 189, 248, 0.45);
+            border-radius: 20px; padding: 14px;
+            box-shadow: 0 22px 60px rgba(0, 0, 0, 0.65);
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .map-header {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .map-title {
+            font-weight: 900; font-size: 15px; letter-spacing: 0.8px; color: #E0F2FE;
+        }
+        .map-canvas-wrap {
+            position: relative; width: 100%; display: flex; justify-content: center;
+        }
+        #world-map-canvas {
+            width: min(360px, 82vw); height: min(360px, 82vw);
+            border-radius: 16px; border: 1.5px solid rgba(148, 163, 184, 0.35);
+            box-shadow: inset 0 0 24px rgba(0,0,0,0.45);
+            display: block;
+        }
+        .map-poi-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+            gap: 6px;
+        }
+        .map-poi-btn {
+            background: rgba(30, 41, 59, 0.88); border: 1px solid rgba(255,255,255,0.14);
+            color: #F8FAFC; border-radius: 10px; padding: 7px 9px;
+            font-size: 11px; font-weight: 700; text-align: left; cursor: pointer;
+            display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        }
+        .map-poi-btn:hover { border-color: #38BDF8; background: rgba(51, 65, 85, 0.92); }
+        .map-poi-dist { color: #7DD3FC; font-weight: 800; font-size: 10px; white-space: nowrap; }
     </style>
 </head>
 <body>
@@ -269,6 +312,7 @@
         </div>
         <div class="hud-group">
             <button class="hud-btn green" id="btn-open-chao" style="display:none;">CHAO &amp; SHOP</button>
+            <button class="hud-btn ghost" id="btn-map" aria-label="World Map">🗺️ MAP</button>
             <button class="hud-btn" id="btn-switch-world">CHAO GARDEN</button>
             <button class="hud-btn ghost" id="btn-mute" aria-label="Toggle Sound">🔊</button>
             <div class="hud-pill" id="fps-pill" style="min-width:62px;justify-content:center;font-variant-numeric:tabular-nums;"><span id="hud-fps" style="color:#4ADE80;">60 FPS</span></div>
@@ -310,6 +354,23 @@
                 </div>
             </div>
             <div id="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- Interactive 4-Biome World Map Modal -->
+    <div id="map-modal">
+        <div class="map-panel">
+            <div class="map-header">
+                <div class="map-title">🌍 WORLD MAP &nbsp;·&nbsp; <span id="map-biome-label" style="color:#7DD3FC;">GREEN HILL</span></div>
+                <button class="hud-btn ghost" id="btn-close-map">✕</button>
+            </div>
+            <div class="map-canvas-wrap">
+                <canvas id="world-map-canvas" width="360" height="360"></canvas>
+            </div>
+            <div style="font-size:11px;color:#94A3B8;text-align:center;">
+                Tap any Point of Interest below to Fast Travel, or run seamlessly in any direction!
+            </div>
+            <div class="map-poi-grid" id="map-poi-list"></div>
         </div>
     </div>
 

@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createTextures } from './textures.js';
 import { SoundEngine } from './audio.js';
-import { buildGreenHillWorld, WORLD_RADIUS } from './world_greenhill.js';
+import { buildGreenHillWorld, WORLD_RADIUS, getBiomeWeights, getBiomeName, WORLD_POIS } from './world_greenhill.js';
 import { buildChaoGardenWorld, GARDEN_RADIUS } from './world_chao.js';
 import { createSonicModel } from './sonic3d.js';
 
@@ -1285,6 +1285,8 @@ function updateModeUI() {
     btnInteract.style.display = isGarden ? 'flex' : 'none';
     document.getElementById('rings-pill').style.display = isGarden ? 'none' : 'flex';
     if (bankPill) bankPill.style.display = isGarden ? 'flex' : 'none';
+    const btnMapEl = document.getElementById('btn-map');
+    if (btnMapEl) btnMapEl.style.display = isGarden ? 'none' : 'inline-flex';
 }
 
 let modalTab = 'chao';
@@ -1400,6 +1402,189 @@ window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
 window.addEventListener('keydown', unlockAudioOnce);
 
 // ============================================================================
+// INTERACTIVE 4-BIOME WORLD MAP (Live Sonic Arrow + POIs + Optional Fast Travel)
+// ============================================================================
+const mapModal = document.getElementById('map-modal');
+const mapCanvas = document.getElementById('world-map-canvas');
+const mapBiomeLabel = document.getElementById('map-biome-label');
+const mapPoiList = document.getElementById('map-poi-list');
+let mapBaseImage = null;
+
+function bakeWorldMapBase() {
+    const size = 360;
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const ctx = off.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+    const span = WORLD_RADIUS * 1.14;
+
+    for (let py = 0; py < size; py++) {
+        const wz = ((py / (size - 1)) * 2 - 1) * span;
+        for (let px = 0; px < size; px++) {
+            const wx = ((px / (size - 1)) * 2 - 1) * span;
+            const r = Math.hypot(wx, wz);
+            const idx = (py * size + px) * 4;
+            if (r > WORLD_RADIUS - 35) {
+                // Surrounding sapphire ocean + coastal turquoise rim
+                const coast = Math.max(0, 1 - (r - (WORLD_RADIUS - 35)) / 120);
+                data[idx]     = Math.round(14 + coast * 35);
+                data[idx + 1] = Math.round(78 + coast * 110);
+                data[idx + 2] = Math.round(168 + coast * 65);
+                data[idx + 3] = 255;
+            } else {
+                const h = greenHill.getHeight(wx, wz);
+                const w = getBiomeWeights(wx, wz);
+                const shade = 0.72 + Math.min(0.45, Math.max(0, h / 95));
+                // Contour line accent every 18 units of elevation
+                const contour = Math.abs((h % 18) - 9) < 0.7 ? 0.90 : 1.0;
+
+                let cr = 46 * w.grass + 48 * w.lava + 228 * w.snow + 28 * w.jungle;
+                let cg = 178 * w.grass + 28 * w.lava + 240 * w.snow + 126 * w.jungle;
+                let cb = 62 * w.grass + 24 * w.lava + 252 * w.snow + 58 * w.jungle;
+
+                // Highlight Mount Magma glowing caldera & lavafalls in bright orange-gold!
+                const vDist = Math.hypot(wx - 760, wz + 40);
+                if (vDist < 42) {
+                    cr = 255; cg = 135; cb = 24;
+                } else if (vDist < 165 && (Math.abs(wx - 760) < 16 || Math.abs(wz + 40) < 16)) {
+                    cr = 245; cg = 85; cb = 16;
+                }
+                // Beach coast ring
+                if (r > WORLD_RADIUS - 85) {
+                    cr = 232; cg = 206; cb = 136;
+                }
+                data[idx]     = Math.min(255, Math.round(cr * shade * contour));
+                data[idx + 1] = Math.min(255, Math.round(cg * shade * contour));
+                data[idx + 2] = Math.min(255, Math.round(cb * shade * contour));
+                data[idx + 3] = 255;
+            }
+        }
+    }
+    ctx.putImageData(img, 0, 0);
+    // Subtle biome labels baked cleanly onto map
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 4;
+    ctx.fillText('❄️ SNOW', size * 0.5, size * 0.17);
+    ctx.fillText('🌋 LAVA', size * 0.81, size * 0.52);
+    ctx.fillText('🌴 JUNGLE', size * 0.5, size * 0.85);
+    ctx.fillText('🌿 GREEN HILL', size * 0.34, size * 0.52);
+    ctx.shadowBlur = 0;
+    return off;
+}
+
+function renderWorldMap() {
+    if (!mapCanvas) return;
+    if (!mapBaseImage) mapBaseImage = bakeWorldMapBase();
+    const ctx = mapCanvas.getContext('2d');
+    const size = mapCanvas.width;
+    const span = WORLD_RADIUS * 1.14;
+    const toMapX = (wx) => ((wx / span) * 0.5 + 0.5) * size;
+    const toMapY = (wz) => ((wz / span) * 0.5 + 0.5) * size;
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(mapBaseImage, 0, 0);
+
+    // Compass rose markers
+    ctx.font = '900 12px system-ui, sans-serif';
+    ctx.fillStyle = '#E0F2FE';
+    ctx.textAlign = 'center';
+    ctx.fillText('N', size * 0.5, 16);
+    ctx.fillText('S', size * 0.5, size - 6);
+    ctx.fillText('W', 12, size * 0.5 + 4);
+    ctx.fillText('E', size - 12, size * 0.5 + 4);
+
+    // Draw POI pins
+    for (const poi of WORLD_POIS) {
+        const mx = toMapX(poi.x);
+        const my = toMapY(poi.z);
+        ctx.beginPath();
+        ctx.arc(mx, my, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = poi.biome === 'lava' ? '#F97316' : poi.biome === 'snow' ? '#38BDF8' : poi.biome === 'jungle' ? '#10B981' : '#FACC15';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#0F172A';
+        ctx.stroke();
+    }
+
+    // Draw Sonic's live position & rotating directional arrow!
+    const sx = toMapX(player.pos.x);
+    const sy = toMapY(player.pos.z);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(player.yaw + Math.PI);
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(7, 8);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-7, 8);
+    ctx.closePath();
+    ctx.fillStyle = '#2563EB';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+    ctx.restore();
+
+    if (mapBiomeLabel) mapBiomeLabel.textContent = getBiomeName(player.pos.x, player.pos.z);
+}
+
+function populateMapPois() {
+    if (!mapPoiList) return;
+    mapPoiList.innerHTML = '';
+    for (const poi of WORLD_POIS) {
+        const dist = Math.round(Math.hypot(poi.x - player.pos.x, poi.z - player.pos.z));
+        const btn = document.createElement('button');
+        btn.className = 'map-poi-btn';
+        btn.innerHTML = `<span>${poi.icon} ${poi.name}</span><span class="map-poi-dist">${dist}m</span>`;
+        btn.addEventListener('click', () => {
+            if (currentMode !== 'greenhill') return;
+            const ty = greenHill.getHeight(poi.x, poi.z);
+            // Offset slightly outside Mount Magma caldera rim so Sonic lands safely with a panoramic view!
+            const tx = poi.id === 'volcano' ? poi.x - 135 : poi.x;
+            const tz = poi.id === 'volcano' ? poi.z : poi.z + 10;
+            player.pos.set(tx, greenHill.getHeight(tx, tz) + 1.5, tz);
+            player.vel.set(0, 0, 0);
+            player.grounded = true;
+            cam.currentPos.set(tx, player.pos.y + 6.5, tz + 16);
+            closeWorldMap();
+            showToast(`Fast traveled to ${poi.name}!`);
+        });
+        mapPoiList.appendChild(btn);
+    }
+}
+
+function openWorldMap() {
+    if (currentMode !== 'greenhill' || !mapModal) return;
+    mapModal.classList.add('open');
+    renderWorldMap();
+    populateMapPois();
+}
+function closeWorldMap() {
+    if (mapModal) mapModal.classList.remove('open');
+}
+document.getElementById('btn-map')?.addEventListener('click', () => {
+    if (mapModal.classList.contains('open')) closeWorldMap();
+    else openWorldMap();
+});
+document.getElementById('btn-close-map')?.addEventListener('click', closeWorldMap);
+mapModal?.addEventListener('click', (e) => {
+    if (e.target === mapModal) closeWorldMap();
+});
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM' && currentMode === 'greenhill' && !chaoModal.classList.contains('open')) {
+        if (mapModal.classList.contains('open')) closeWorldMap();
+        else openWorldMap();
+    } else if (e.code === 'Escape' && mapModal?.classList.contains('open')) {
+        closeWorldMap();
+    }
+});
+
+// ============================================================================
 // RESIZE & 60HZ FIXED-TIMESTEP MAIN LOOP
 // ============================================================================
 function onResize() {
@@ -1504,6 +1689,10 @@ function animate(now) {
 
     // Live HUD updates
     hudRings.textContent = sessionRings;
+    if (currentMode === 'greenhill') {
+        hudZone.textContent = getBiomeName(player.pos.x, player.pos.z);
+        if (mapModal && mapModal.classList.contains('open')) renderWorldMap();
+    }
     const mph = Math.round(player.horizSpeed * 1.4);
     const speedLinesEl = document.getElementById('speed-lines');
     if (speedLinesEl) {

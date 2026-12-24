@@ -1,17 +1,63 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { createWeatherSystem } from './weather.js';
 
 // ============================================================================
-// GREEN HILL ZONE 3D OPEN-WORLD SANDBOX (SONIC UTOPIA STYLE)
-// Continuous analytical heightfield + sweeping valleys, speed bowl, mesas,
-// giant traversable 3D Loop-de-Loop, dash panels, springs, rings, badniks,
-// palm trees, waterfalls, ocean horizon, and Chao Garden Warp Portal!
+// SONIC ADVENTURE WEB — 4-BIOME SEAMLESS OPEN WORLD (2,480 x 2,480)
+// Center/West: Green Hill Grass · East: Volcanic Lava & Lavafalls
+// North: Alpine Snow & Dynamic Snowfall · South: Rainforest Jungle & Rain
 // ============================================================================
 
 export const WORLD_RADIUS = 1240;
 
-// Smooth analytical heightfield across a MASSIVE 2,480 x 2,480 Green Hill Island (ZERO inland water!)
+export function getBiomeWeights(x, z) {
+    const r = Math.hypot(x, z);
+    const outer = Math.max(0, Math.min(1, (r - 220) / 210));
+    const outerSmooth = outer * outer * (3 - 2 * outer);
+
+    const nx = x / Math.max(1, r);
+    const nz = z / Math.max(1, r);
+    const eastAmt  = Math.max(0, Math.min(1, (nx - 0.18) / 0.55));
+    const northAmt = Math.max(0, Math.min(1, (-nz - 0.18) / 0.55));
+    const southAmt = Math.max(0, Math.min(1, (nz - 0.18) / 0.55));
+
+    let lava   = outerSmooth * eastAmt * eastAmt * (3 - 2 * eastAmt);
+    let snow   = outerSmooth * northAmt * northAmt * (3 - 2 * northAmt);
+    let jungle = outerSmooth * southAmt * southAmt * (3 - 2 * southAmt);
+
+    const sum = lava + snow + jungle;
+    if (sum > 1) {
+        lava /= sum;
+        snow /= sum;
+        jungle /= sum;
+    }
+    const grass = Math.max(0, 1 - (lava + snow + jungle));
+    return { grass, lava, snow, jungle };
+}
+
+export function getBiomeName(x, z) {
+    const w = getBiomeWeights(x, z);
+    if (w.lava > 0.48) return 'MAGMA VOLCANO';
+    if (w.snow > 0.48) return 'FROST SUMMIT';
+    if (w.jungle > 0.48) return 'EMERALD JUNGLE';
+    return 'GREEN HILL';
+}
+
+export const WORLD_POIS = [
+    { id: 'spawn',   name: 'Green Hill Plaza',     biome: 'grass',  x: 0,    z: 12,   icon: '🌿' },
+    { id: 'portal',  name: 'Chao Garden Portal',   biome: 'grass',  x: 18,   z: 10,   icon: '🥚' },
+    { id: 'volcano', name: 'Mount Magma & Lavafalls', biome: 'lava', x: 760,  z: -40,  icon: '🌋' },
+    { id: 'crater',  name: 'Magma Speed Crater',   biome: 'lava',   x: 760,  z: 220,  icon: '🔥' },
+    { id: 'halfpipe',name: 'East Half-Pipe Canyon',biome: 'lava',   x: 310,  z: -110, icon: '⚡' },
+    { id: 'summit',  name: 'Frost Summit Peak',    biome: 'snow',   x: 0,    z: -860, icon: '❄️' },
+    { id: 'alpine',  name: 'Snowpine Ridge',       biome: 'snow',   x: 0,    z: -455, icon: '🏔️' },
+    { id: 'jungle',  name: 'Rainforest Temple Arch',biome: 'jungle',x: 0,    z: 520,  icon: '🌴' },
+    { id: 'dunes',   name: 'Emerald Jungle Summit',biome: 'jungle', x: 0,    z: 780,  icon: '🌧️' },
+    { id: 'mesa',    name: 'West Grand Plateau',   biome: 'grass',  x: -720, z: -180, icon: '🗿' }
+];
+
+// Smooth analytical heightfield across a MASSIVE 2,480 x 2,480 4-Biome Island (ZERO inland water!)
 export function getGreenHillHeight(x, z) {
     // 1. Flat welcoming spawn plaza around (0, 8)
     const distSpawn = Math.hypot(x, z - 8);
@@ -65,6 +111,19 @@ export function getGreenHillHeight(x, z) {
         }
     }
 
+    // 5B. Mount Magma Volcano Caldera Peak at (760, -40) — towering Skyrim-style East horizon landmark!
+    {
+        const vDist = Math.hypot((x - 760) / 155, (z + 40) / 155);
+        if (vDist < 1.25) {
+            // Steep volcanic cone with a flat-rimmed glowing magma caldera at the top!
+            let cone = 82 * Math.pow(Math.max(0, 1 - vDist / 1.25), 1.15);
+            if (vDist < 0.24) {
+                cone -= (1 - vDist / 0.24) * 14; // Sunken caldera bowl at summit
+            }
+            h = Math.max(h, 12 + cone);
+        }
+    }
+
     // 6. West Checkerboard Mesa Chain: Inner (-135, -75), Towering (-320, -115), & Far West Grand Plateau (-720, -180)!
     {
         const m1 = Math.hypot((x + 135) / 58, (z + 75) / 58);
@@ -84,19 +143,19 @@ export function getGreenHillHeight(x, z) {
         }
     }
 
-    // 7. North Summit Mountain (0, -455) & Far North Alpine Mega-Peak (0, -860)!
+    // 7. North Snowpine Ridge (0, -455) & Frost Summit Alpine Mega-Peak (0, -860)!
     {
         const nDist = Math.hypot(x / 110, (z + 455) / 88);
         if (nDist < 1.18) {
             h += 50 * Math.pow(Math.max(0, 1 - nDist / 1.18), 1.3);
         }
-        const nFar = Math.hypot(x / 155, (z + 860) / 130);
-        if (nFar < 1.2) {
-            h += 72 * Math.pow(Math.max(0, 1 - nFar / 1.2), 1.3);
+        const nFar = Math.hypot(x / 165, (z + 860) / 140);
+        if (nFar < 1.22) {
+            h += 78 * Math.pow(Math.max(0, 1 - nFar / 1.22), 1.25);
         }
     }
 
-    // 8. South Roller-Coaster Hills (±240, +255) & Far South Grand Launch Dunes (±540, +620) & (0, +780)!
+    // 8. South Jungle Hills (±240, +255) & Far South Emerald Jungle Peaks (±540, +620) & (0, +780)!
     {
         const seDist = Math.hypot((x - 240) / 95, (z - 255) / 95);
         if (seDist < 1.2) h += 32 * Math.pow(Math.max(0, 1 - seDist / 1.2), 1.4);
@@ -110,7 +169,7 @@ export function getGreenHillHeight(x, z) {
         if (sPeak < 1.2) h += 52 * Math.pow(Math.max(0, 1 - sPeak / 1.2), 1.3);
     }
 
-    // 9. Far East Super-Speed Crater Bowl (760, 220) & Outer NE/NW Highland Peaks (±640, -580)!
+    // 9. Far East Super-Speed Magma Crater Bowl (760, 220) & Outer NE/NW Highland Peaks (±640, -580)!
     {
         const eb = Math.hypot((x - 760) / 140, (z - 220) / 140);
         if (eb < 1.25) {
@@ -424,10 +483,14 @@ export function buildGreenHillWorld(scene, textures) {
     scene.fog = new THREE.FogExp2(0x8CD8FF, 0.00038);
 
     const sunDir = new THREE.Vector3(85, 130, 65).normalize();
+    const skyUniforms = {
+        uSunDir:  { value: sunDir.clone() },
+        uZenith:  { value: new THREE.Vector3(0.04, 0.28, 0.78) },
+        uMidSky:  { value: new THREE.Vector3(0.14, 0.56, 0.96) },
+        uHorizon: { value: new THREE.Vector3(0.58, 0.86, 1.00) }
+    };
     const skyMat = new THREE.ShaderMaterial({
-        uniforms: {
-            uSunDir: { value: sunDir.clone() }
-        },
+        uniforms: skyUniforms,
         vertexShader: `
             varying vec3 vWorldDir;
             void main() {
@@ -437,21 +500,18 @@ export function buildGreenHillWorld(scene, textures) {
         `,
         fragmentShader: `
             uniform vec3 uSunDir;
+            uniform vec3 uZenith;
+            uniform vec3 uMidSky;
+            uniform vec3 uHorizon;
             varying vec3 vWorldDir;
             void main() {
                 vec3 dir = normalize(vWorldDir);
                 float h = clamp(dir.y, 0.0, 1.0);
-                // Rich Sonic coastal Rayleigh gradient (sRGB -> linearized for ACES OutputPass)
-                vec3 zenith  = vec3(0.04, 0.28, 0.78);
-                vec3 midSky  = vec3(0.14, 0.56, 0.96);
-                vec3 horizon = vec3(0.58, 0.86, 1.00);
-                vec3 srgbSky = mix(horizon, midSky, pow(h, 0.45));
-                srgbSky = mix(srgbSky, zenith, smoothstep(0.22, 0.85, h));
+                vec3 srgbSky = mix(uHorizon, uMidSky, pow(h, 0.45));
+                srgbSky = mix(srgbSky, uZenith, smoothstep(0.22, 0.85, h));
 
-                // Linearize sky so OutputPass produces rich deep azure without whiteout
                 vec3 col = pow(max(srgbSky, 0.0), vec3(2.2));
 
-                // Physical Mie forward-scattering golden aura + selective HDR sun core (only sun core > 1.08 blooms!)
                 float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
                 float mieGlow = pow(sunDot, 16.0) * 0.24 + pow(sunDot, 140.0) * 0.55;
                 float sunDisc = smoothstep(0.9982, 0.9993, sunDot);
@@ -490,7 +550,7 @@ export function buildGreenHillWorld(scene, textures) {
     fillLight.position.set(-100, 85, -110);
     root.add(fillLight);
 
-    // 2. High-Detail Dual-Scale Triplanar Terrain with Bump Relief & Drifting Real-Time Cloud Shadows!
+    // 2. Seamless 4-Biome Open-World Terrain Shader (Grass, Volcanic Lava, Alpine Snow, Wet Rainforest Jungle!)
     const segs = 260;
     const size = WORLD_RADIUS * 2;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
@@ -527,41 +587,75 @@ export function buildGreenHillWorld(scene, textures) {
                 `#include <color_fragment>
                 vec3 nAbs = abs(normalize(vWNorm));
                 float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-                // Dual-scale rotated grass sampling
-                vec2 gUV1 = vWPos.xz * 0.068;
-                vec2 gUV2 = vec2(vWPos.x * 0.023 + vWPos.z * 0.017, -vWPos.x * 0.017 + vWPos.z * 0.023);
-                vec3 grassFine = texture2D(uGrassMap, gUV1).rgb;
-                vec3 grassMacro = texture2D(uGrassMap, gUV2).rgb;
-                vec3 grassCol = mix(grassFine, grassMacro, 0.38);
+
+                // Exact 4-Biome seamless weights matching JS getBiomeWeights(x, z)!
+                float br = length(vWPos.xz);
+                float bOuter = smoothstep(220.0, 430.0, br);
+                vec2 bDir = vWPos.xz / max(1.0, br);
+                float wLava   = bOuter * smoothstep(0.18, 0.73, bDir.x);
+                float wSnow   = bOuter * smoothstep(0.18, 0.73, -bDir.y);
+                float wJungle = bOuter * smoothstep(0.18, 0.73, bDir.y);
+                float bSum = wLava + wSnow + wJungle;
+                if (bSum > 1.0) { wLava /= bSum; wSnow /= bSum; wJungle /= bSum; }
+                float wGrass = max(0.0, 1.0 - (wLava + wSnow + wJungle));
 
                 // Drifting real-time cloud shadow projection sweeping across the island!
                 vec2 cPos = vWPos.xz * 0.011 + vec2(uTime * 0.032, uTime * 0.018);
                 float cWave = sin(cPos.x) * cos(cPos.y) + 0.5 * sin(cPos.x * 2.1 - cPos.y * 1.7 + 1.3);
                 float cloudShadow = mix(0.64, 1.06, smoothstep(-0.30, 0.60, cWave));
 
-                // Rich sunlit warm-golden hill crests & deep cool-emerald shaded valleys (color-matched to 3D grass roots!)
+                // 1) Classic Green Hill Grass + Checkerboard Cliffs
+                vec2 gUV1 = vWPos.xz * 0.068;
+                vec2 gUV2 = vec2(vWPos.x * 0.023 + vWPos.z * 0.017, -vWPos.x * 0.017 + vWPos.z * 0.023);
+                vec3 grassCol = mix(texture2D(uGrassMap, gUV1).rgb, texture2D(uGrassMap, gUV2).rgb, 0.38);
                 float hillSun = smoothstep(-2.0, 34.0, vWPos.y);
                 grassCol *= mix(vec3(0.58, 0.80, 0.62), vec3(0.92, 0.94, 0.68), hillSun);
 
-                // Chiseled triplanar checkerboard stone on steep cliff faces!
                 vec3 cliffX = texture2D(uCliffMap, vWPos.zy * 0.11).rgb;
                 vec3 cliffZ = texture2D(uCliffMap, vWPos.xy * 0.11).rgb;
                 vec3 cliffCol = (cliffX * nAbs.x + cliffZ * nAbs.z) / max(0.001, nAbs.x + nAbs.z);
 
-                // Warm golden beach sand with wet shoreline darkening & sheen
-                vec3 drySand = vec3(0.92, 0.82, 0.54);
-                vec3 wetSand = vec3(0.60, 0.48, 0.28);
-                float wetT = smoothstep(-5.8, -3.8, vWPos.y);
-                vec3 sandCol = mix(wetSand, drySand, wetT);
-
-                // Crisp grass-to-cliff transition with classic dark-emerald moss overhang lip
                 float cliffMix = smoothstep(0.11, 0.18, slope);
                 float rimBand = smoothstep(0.08, 0.12, slope) * (1.0 - smoothstep(0.14, 0.20, slope));
-                vec3 baseCol = mix(grassCol, cliffCol, cliffMix);
-                baseCol = mix(baseCol, vec3(0.04, 0.40, 0.10), rimBand * 0.68);
+                vec3 grassBiome = mix(grassCol, cliffCol, cliffMix);
+                grassBiome = mix(grassBiome, vec3(0.04, 0.40, 0.10), rimBand * 0.68);
 
+                // 2) East Volcanic Lava Biome: Charred basalt + glowing animated magma veins!
+                float magWave1 = sin(vWPos.x * 0.045 + uTime * 0.55) * cos(vWPos.z * 0.045 - uTime * 0.42);
+                float magWave2 = sin((vWPos.x - vWPos.z) * 0.09 + uTime * 0.85);
+                float magmaCrack = smoothstep(0.68, 0.92, abs(magWave1 * 0.65 + magWave2 * 0.35));
+                vec3 basaltCol = mix(vec3(0.11, 0.08, 0.08), vec3(0.22, 0.15, 0.12), cliffMix);
+                vec3 lavaBiome = mix(basaltCol, vec3(0.98, 0.32, 0.04), magmaCrack * 0.85);
+
+                // 3) North Alpine Snow Biome: Crisp sunlit snow + icy blue-slate glacial cliffs!
+                float snowSparkle = 0.95 + 0.05 * sin(vWPos.x * 0.45 + vWPos.z * 0.37);
+                vec3 snowSurface = vec3(0.90, 0.95, 1.00) * snowSparkle;
+                vec3 iceCliff = vec3(0.36, 0.48, 0.64);
+                vec3 snowBiome = mix(snowSurface, iceCliff, smoothstep(0.16, 0.30, slope));
+
+                // 4) South Tropical Rainforest Jungle Biome: Deep mossy emerald + dark rain-slicked rock!
+                vec3 jungleTurf = grassCol * vec3(0.48, 0.78, 0.56);
+                vec3 jungleRock = vec3(0.18, 0.22, 0.17);
+                vec3 jungleBiome = mix(jungleTurf, jungleRock, cliffMix);
+
+                vec3 biomeCol = grassBiome * wGrass + lavaBiome * wLava + snowBiome * wSnow + jungleBiome * wJungle;
+
+                // Outer coastal beach sand only near shoreline
+                vec3 drySand = vec3(0.92, 0.82, 0.54);
+                vec3 wetSand = vec3(0.60, 0.48, 0.28);
+                vec3 sandCol = mix(wetSand, drySand, smoothstep(-5.8, -3.8, vWPos.y));
                 float sandMix = 1.0 - smoothstep(-5.4, -3.7, vWPos.y);
-                diffuseColor.rgb *= mix(baseCol, sandCol, sandMix) * cloudShadow;`
+
+                diffuseColor.rgb *= mix(biomeCol, sandCol, sandMix) * cloudShadow;`
+            )
+            .replace(
+                '#include <emissivemap_fragment>',
+                `#include <emissivemap_fragment>
+                // Incandescent HDR molten magma cracks glowing in the East Lava Biome!
+                if (wLava > 0.02) {
+                    float pulse = 0.82 + 0.18 * sin(uTime * 2.6 + vWPos.x * 0.05);
+                    totalEmissiveRadiance += vec3(1.45, 0.34, 0.03) * magmaCrack * wLava * pulse * 1.15;
+                }`
             );
     };
     const terrainMesh = new THREE.Mesh(geo, terrainMat);
@@ -705,8 +799,10 @@ export function buildGreenHillWorld(scene, textures) {
                 const gx = ox + h1 * chunkSize;
                 const gz = oz + h2 * chunkSize;
                 if (gx * gx + gz * gz > (WORLD_RADIUS - 48) * (WORLD_RADIUS - 48)) continue;
+                const bw = getBiomeWeights(gx, gz);
+                if (bw.lava > 0.42 || bw.snow > 0.42) continue;
                 const gy = getGreenHillHeight(gx, gz);
-                if (gy < -2.4) continue;
+                if (gy < 0.8) continue;
                 const n = getGreenHillNormal(gx, gz);
                 if (n.y < 0.89) continue;
 
@@ -797,7 +893,10 @@ export function buildGreenHillWorld(scene, textures) {
                 const mName = (mat.name || '').toLowerCase();
                 mat.roughness = mName.includes('rock') ? 0.88 : 0.72;
                 mat.metalness = 0.02;
-                if (mName.includes('green') && !mName.includes('dark')) {
+                if (mName.includes('snow')) {
+                    mat.color.setHex(0xF0F7FF);
+                    mat.roughness = 0.65;
+                } else if (mName.includes('green') && !mName.includes('dark')) {
                     mat.color.setHex(0x32C844);
                 } else if (mName.includes('darkgreen')) {
                     mat.color.setHex(0x1A8C30);
@@ -838,21 +937,22 @@ export function buildGreenHillWorld(scene, textures) {
         if (gy < 0.8) continue;
         const n = getGreenHillNormal(gx, gz);
         if (n.y < 0.87) continue;
+        const bw = getBiomeWeights(gx, gz);
 
-        if (i % 9 === 0 && bush1List.length + bushBerryList.length < 680) {
-            const s = 0.8 + (i % 5) * 0.16;
+        if (i % 9 === 0 && bw.lava < 0.35 && bw.snow < 0.45 && bush1List.length + bushBerryList.length < 680) {
+            const s = (0.8 + (i % 5) * 0.16) * (1 + bw.jungle * 0.35);
             const entry = { x: gx, y: gy - 0.18, z: gz, ry: i * 1.1, s };
             if (i % 2 === 0) bush1List.push(entry);
             else bushBerryList.push(entry);
-        } else if (i % 13 === 4 && fernList.length < 440) {
-            const s = 0.85 + (i % 4) * 0.18;
+        } else if (i % 10 === 4 && bw.lava < 0.30 && bw.snow < 0.30 && fernList.length < 520) {
+            const s = (0.85 + (i % 4) * 0.18) * (1 + bw.jungle * 0.55);
             fernList.push({ x: gx, y: gy - 0.12, z: gz, ry: i * 1.7, s });
-        } else if (i % 11 === 2 && rock1List.length + rock2List.length < 440) {
-            const s = 0.75 + (i % 5) * 0.24;
+        } else if (i % 11 === 2 && rock1List.length + rock2List.length < 460) {
+            const s = (0.75 + (i % 5) * 0.24) * (1 + bw.lava * 0.45);
             const entry = { x: gx, y: gy - 0.28, z: gz, rx: (i % 3) * 0.08, ry: i * 1.3, rz: (i % 4) * 0.06, s };
             if (i % 2 === 0) rock1List.push(entry);
             else rock2List.push(entry);
-        } else if (i % 5 === 1 && flowerList.length < 850) {
+        } else if (i % 5 === 1 && bw.lava < 0.25 && bw.snow < 0.30 && flowerList.length < 850) {
             const s = 0.85 + (i % 4) * 0.18;
             flowerList.push({ x: gx, y: gy - 0.08, z: gz, ry: i * 0.8, s });
         }
@@ -863,6 +963,110 @@ export function buildGreenHillWorld(scene, textures) {
     spawnInstancedNature('./assets/nature/Rock_1.glb', 2.4, rock1List, false);
     spawnInstancedNature('./assets/nature/Rock_2.glb', 2.6, rock2List, false);
     spawnInstancedNature('./assets/nature/Flowers.glb', 1.15, flowerList, false);
+
+    // 2D. EAST LAVA BIOME: Mount Magma Glowing Caldera Lake & 4 Cascading 3D GLSL Lavafalls (visible from across the island!)
+    const lavaUniforms = { uTime: { value: 0 } };
+    const lavaShaderMat = new THREE.ShaderMaterial({
+        uniforms: lavaUniforms,
+        vertexShader: `
+            varying vec2 vUv;
+            varying vec3 vWPos;
+            void main() {
+                vUv = uv;
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWPos = wp.xyz;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+        `,
+        fragmentShader: `
+            uniform float uTime;
+            varying vec2 vUv;
+            varying vec3 vWPos;
+            float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float noise(vec2 p) {
+                vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+                return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                           mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+            }
+            void main() {
+                // Flowing incandescent magma ribbons with dark cooling basalt crust streaks
+                vec2 uv = vec2(vUv.x * 3.5, vUv.y * 5.0 + uTime * 0.72);
+                float n1 = noise(uv);
+                float n2 = noise(uv * 2.3 - vec2(uTime * 0.25, -uTime * 0.95) + n1 * 1.4);
+                float heat = smoothstep(0.18, 0.85, n1 * 0.55 + n2 * 0.45);
+                vec3 crust = vec3(0.16, 0.04, 0.02);
+                vec3 magma = vec3(1.55, 0.32, 0.02);
+                vec3 core  = vec3(2.40, 1.45, 0.28);
+                vec3 col = mix(crust, magma, smoothstep(0.12, 0.58, heat));
+                col = mix(col, core, smoothstep(0.62, 0.94, heat));
+                gl_FragColor = vec4(col, 1.0);
+            }
+        `,
+        side: THREE.DoubleSide
+    });
+
+    // Glowing molten caldera lake inside Mount Magma's summit bowl (760, -40)
+    const calderaLake = new THREE.Mesh(new THREE.CircleGeometry(36, 32), lavaShaderMat);
+    calderaLake.rotation.x = -Math.PI / 2;
+    calderaLake.position.set(760, 74.5, -40);
+    root.add(calderaLake);
+
+    // 4 Giant Cascading 3D Lavafalls pouring down Mount Magma's W, N, S, E slopes!
+    const lavafallAngles = [Math.PI, -Math.PI * 0.5, Math.PI * 0.5, 0];
+    for (const ang of lavafallAngles) {
+        const lfGeo = new THREE.PlaneGeometry(16, 128, 6, 28);
+        const lfPos = lfGeo.attributes.position;
+        for (let i = 0; i < lfPos.count; i++) {
+            const localX = lfPos.getX(i);
+            const localY = lfPos.getY(i);
+            const t = 1.0 - (localY + 64) / 128; // 0 at caldera rim -> 1 at volcano base
+            const distFromPeak = 28 + t * 132;
+            const wx = 760 + Math.cos(ang) * distFromPeak - Math.sin(ang) * localX;
+            const wz = -40 + Math.sin(ang) * distFromPeak + Math.cos(ang) * localX;
+            const wy = getGreenHillHeight(wx, wz) + 1.45;
+            lfPos.setXYZ(i, wx, wy, wz);
+        }
+        lfGeo.computeVertexNormals();
+        root.add(new THREE.Mesh(lfGeo, lavaShaderMat));
+
+        // Glowing molten pool at the base of each lavafall!
+        const poolX = 760 + Math.cos(ang) * 162;
+        const poolZ = -40 + Math.sin(ang) * 162;
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(18, 22), lavaShaderMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(poolX, getGreenHillHeight(poolX, poolZ) + 0.65, poolZ);
+        root.add(pool);
+    }
+
+    // Glowing Lava Basalt Spires scattered through the East Volcanic Biome!
+    const spireGeo = new THREE.ConeGeometry(3.8, 18, 6);
+    spireGeo.translate(0, 8.5, 0);
+    const spireMat = new THREE.MeshStandardMaterial({ color: 0x1E1818, roughness: 0.92, metalness: 0.1 });
+    const spireCoords = [];
+    for (let i = 0; i < 65; i++) {
+        const sx = 410 + ((i * 137) % 680);
+        const sz = -460 + ((i * 223) % 920);
+        if (Math.hypot(sx, sz) > WORLD_RADIUS - 120) continue;
+        if (Math.hypot(sx - 760, sz + 40) < 165) continue;
+        const bw = getBiomeWeights(sx, sz);
+        if (bw.lava < 0.45) continue;
+        spireCoords.push({ x: sx, y: getGreenHillHeight(sx, sz) - 0.6, z: sz, ry: i * 0.9, s: 0.7 + (i % 5) * 0.28 });
+    }
+    if (spireCoords.length > 0) {
+        const spireInst = new THREE.InstancedMesh(spireGeo, spireMat, spireCoords.length);
+        spireInst.castShadow = true;
+        spireInst.receiveShadow = true;
+        for (let i = 0; i < spireCoords.length; i++) {
+            const p = spireCoords[i];
+            nDummy.position.set(p.x, p.y, p.z);
+            nDummy.rotation.set(0, p.ry, 0);
+            nDummy.scale.set(p.s, p.s * 1.2, p.s);
+            nDummy.updateMatrix();
+            spireInst.setMatrixAt(i, nDummy.matrix);
+        }
+        spireInst.instanceMatrix.needsUpdate = true;
+        root.add(spireInst);
+    }
 
     // 3. 100% Procedural Multi-Octave GLSL Tropical Ocean (swells, caustics, Fresnel sky, sun glints & surf foam!)
     const oceanUniforms = {
@@ -1489,35 +1693,43 @@ export function buildGreenHillWorld(scene, textures) {
         });
     }
 
-    // 11. 320 Authentic 3D GLB Tropical Palm Trees & Sunflowers across the entire 2x island!
+    // 11. Biome-Aware Authentic 3D GLB Forests across the 4-Biome 2x Island!
+    // Center/West: Palms & Broadleaf Trees · North: Snow-Capped Alpine Pines · South: Dense Jungle Canopy · East Lava: Basalt Spires!
     const palmCoords = [
-        // Classic spawn & inner valley
         [-22, 16], [24, 14], [-30, -14], [30, -10], [-52, 8], [55, 16],
         [-24, -76], [28, -82], [68, -16], [155, -35], [162, -88], [62, -125],
         [-75, -18], [-155, -42], [-148, -108], [-48, -145], [48, -155]
     ];
-    for (let i = 0; i < 305; i++) {
+    for (let i = 0; i < 340; i++) {
         const ang = i * 2.39996;
-        const rad = 34 + Math.pow(i / 305, 0.56) * (WORLD_RADIUS - 140);
+        const rad = 34 + Math.pow(i / 340, 0.56) * (WORLD_RADIUS - 140);
         const px = Math.cos(ang) * rad;
         const pz = Math.sin(ang) * rad;
         if (Math.abs(px) < 24 && pz < 920 && pz > -960) continue;
         if (Math.abs(pz - 10) < 22 && Math.abs(px) < 960) continue;
         palmCoords.push([px, pz]);
     }
-    const palm1List = [], palm2List = [];
+    const palm1List = [], palm2List = [], snowPine1 = [], snowPine2 = [];
     for (let i = 0; i < palmCoords.length; i++) {
         const [px, pz] = palmCoords[i];
         const py = getGreenHillHeight(px, pz);
         if (py < 0.8) continue;
         const n = getGreenHillNormal(px, pz);
         if (n.y < 0.85) continue;
-        const s = 0.88 + (i % 4) * 0.14;
-        const entry = { x: px, y: py - 0.45, z: pz, ry: i * 1.1, s };
-        if (i % 2 === 0) palm1List.push(entry);
-        else palm2List.push(entry);
+        const bw = getBiomeWeights(px, pz);
+        if (bw.lava > 0.35) continue; // No trees in volcanic lava biome!
 
-        if (i % 5 === 0) {
+        if (bw.snow > 0.42) {
+            const s = 0.90 + (i % 4) * 0.16;
+            const entry = { x: px, y: py - 0.45, z: pz, ry: i * 1.1, s };
+            if (i % 2 === 0) snowPine1.push(entry); else snowPine2.push(entry);
+            continue;
+        }
+        const s = (0.88 + (i % 4) * 0.14) * (1 + bw.jungle * 0.25);
+        const entry = { x: px, y: py - 0.45, z: pz, ry: i * 1.1, s };
+        if (i % 2 === 0) palm1List.push(entry); else palm2List.push(entry);
+
+        if (i % 5 === 0 && bw.grass > 0.5) {
             const fl = createSunflower(0.95 + (i % 2) * 0.25);
             const fx = px + 5.5;
             const fz = pz + 3.2;
@@ -1529,11 +1741,11 @@ export function buildGreenHillWorld(scene, textures) {
     spawnInstancedNature('./assets/nature/PalmTree_1.glb', 17.5, palm1List, true);
     spawnInstancedNature('./assets/nature/PalmTree_2.glb', 16.5, palm2List, true);
 
-    // 11B. 280 Authentic 3D GLB Broadleaf Island Trees forming rich hillside forest groves!
+    // 11B. Broadleaf Island Groves, Extra-Dense South Rainforest Canopy, & North Alpine Snow Pine Forests!
     const tree1List = [], tree2List = [];
-    for (let i = 0; i < 280; i++) {
+    for (let i = 0; i < 360; i++) {
         const ang = i * 2.39996 + 0.55;
-        const rad = 28 + Math.pow(i / 280, 0.56) * (WORLD_RADIUS - 145);
+        const rad = 28 + Math.pow(i / 360, 0.56) * (WORLD_RADIUS - 145);
         const tx = Math.cos(ang) * rad;
         const tz = Math.sin(ang) * rad;
         if (Math.abs(tx) < 24 && tz < 920 && tz > -960) continue;
@@ -1541,14 +1753,24 @@ export function buildGreenHillWorld(scene, textures) {
         const ty = getGreenHillHeight(tx, tz);
         if (ty < 0.8) continue;
         const n = getGreenHillNormal(tx, tz);
-        if (n.y < 0.87) continue;
-        const s = 0.85 + (i % 4) * 0.16;
-        const entry = { x: tx, y: ty - 0.45, z: tz, ry: i * 1.4, s };
-        if (i % 2 === 0) tree1List.push(entry);
-        else tree2List.push(entry);
+        if (n.y < 0.86) continue;
+        const bw = getBiomeWeights(tx, tz);
+        if (bw.lava > 0.32) continue;
+
+        if (bw.snow > 0.38) {
+            const s = 0.88 + (i % 4) * 0.18;
+            const entry = { x: tx, y: ty - 0.45, z: tz, ry: i * 1.4, s };
+            if (i % 2 === 0) snowPine1.push(entry); else snowPine2.push(entry);
+        } else {
+            const s = (0.85 + (i % 4) * 0.16) * (1 + bw.jungle * 0.38);
+            const entry = { x: tx, y: ty - 0.45, z: tz, ry: i * 1.4, s };
+            if (i % 2 === 0) tree1List.push(entry); else tree2List.push(entry);
+        }
     }
-    spawnInstancedNature('./assets/nature/CommonTree_1.glb', 14.0, tree1List, true);
-    spawnInstancedNature('./assets/nature/CommonTree_2.glb', 13.5, tree2List, true);
+    spawnInstancedNature('./assets/nature/CommonTree_1.glb', 14.5, tree1List, true);
+    spawnInstancedNature('./assets/nature/CommonTree_2.glb', 14.0, tree2List, true);
+    spawnInstancedNature('./assets/nature/PineTree_Snow_1.glb', 16.5, snowPine1, true);
+    spawnInstancedNature('./assets/nature/PineTree_Snow_2.glb', 15.5, snowPine2, true);
 
     // 12. Ornate SA2-Style CHAO GARDEN WARP ARCHWAY right beside spawn at (18, groundY, 10)
     const portalPos = new THREE.Vector3(18, getGreenHillHeight(18, 10), 10);
@@ -1591,6 +1813,10 @@ export function buildGreenHillWorld(scene, textures) {
     portalGroup.add(topArch, goldArch, keystone, portalRing, portalDisc);
     root.add(portalGroup);
 
+    // 13. AAA GPU Dynamic Weather System (Snowfall in North, Rain + Splashes in South, Embers in East!)
+    const weather = createWeatherSystem(root, getGreenHillHeight);
+    const moodTmpColor = new THREE.Color();
+
     return {
         root,
         ocean,
@@ -1605,15 +1831,54 @@ export function buildGreenHillWorld(scene, textures) {
         spawnFreedFlicky,
         getHeight: getGreenHillHeight,
         getNormal: getGreenHillNormal,
+        getBiomeWeights,
+        getBiomeName,
         update(dt, time, playerPos) {
             if (playerPos) {
                 sun.target.position.set(playerPos.x, playerPos.y, playerPos.z);
                 sun.position.set(playerPos.x + 85, playerPos.y + 130, playerPos.z + 65);
                 grassUniforms.uPlayerPos.value.copy(playerPos);
                 updateGrassChunks(playerPos.x, playerPos.z);
+
+                // Smooth AAA 4-biome atmosphere & dynamic weather blending!
+                const w = getBiomeWeights(playerPos.x, playerPos.z);
+                weather.update(dt, time, playerPos, w);
+
+                // Blend Sky Zenith, Mid-Sky, and Horizon smoothly per biome
+                skyUniforms.uZenith.value.set(
+                    0.04 * w.grass + 0.16 * w.lava + 0.14 * w.snow + 0.08 * w.jungle,
+                    0.28 * w.grass + 0.07 * w.lava + 0.34 * w.snow + 0.24 * w.jungle,
+                    0.78 * w.grass + 0.08 * w.lava + 0.64 * w.snow + 0.38 * w.jungle
+                );
+                skyUniforms.uMidSky.value.set(
+                    0.14 * w.grass + 0.42 * w.lava + 0.46 * w.snow + 0.24 * w.jungle,
+                    0.56 * w.grass + 0.17 * w.lava + 0.64 * w.snow + 0.44 * w.jungle,
+                    0.96 * w.grass + 0.12 * w.lava + 0.86 * w.snow + 0.52 * w.jungle
+                );
+                skyUniforms.uHorizon.value.set(
+                    0.58 * w.grass + 0.78 * w.lava + 0.78 * w.snow + 0.44 * w.jungle,
+                    0.86 * w.grass + 0.36 * w.lava + 0.88 * w.snow + 0.62 * w.jungle,
+                    1.00 * w.grass + 0.20 * w.lava + 0.98 * w.snow + 0.64 * w.jungle
+                );
+                if (scene.fog) {
+                    moodTmpColor.setRGB(
+                        0.49 * w.grass + 0.62 * w.lava + 0.76 * w.snow + 0.42 * w.jungle,
+                        0.78 * w.grass + 0.28 * w.lava + 0.86 * w.snow + 0.58 * w.jungle,
+                        0.98 * w.grass + 0.18 * w.lava + 0.96 * w.snow + 0.60 * w.jungle
+                    );
+                    scene.fog.color.copy(moodTmpColor);
+                    scene.fog.density = 0.00028 * w.grass + 0.00042 * w.lava + 0.00046 * w.snow + 0.00052 * w.jungle;
+                }
+                sun.intensity = 1.65 * w.grass + 1.50 * w.lava + 1.48 * w.snow + 1.25 * w.jungle;
+                sun.color.setRGB(
+                    1.00 * w.grass + 1.00 * w.lava + 0.94 * w.snow + 0.88 * w.jungle,
+                    0.96 * w.grass + 0.72 * w.lava + 0.97 * w.snow + 0.95 * w.jungle,
+                    0.86 * w.grass + 0.52 * w.lava + 1.00 * w.snow + 0.96 * w.jungle
+                );
             }
             grassUniforms.uWindTime.value = time;
             terrainUniforms.uTime.value = time;
+            lavaUniforms.uTime.value = time;
             oceanUniforms.uTime.value = time;
             portalRing.rotation.z = time * 1.4;
             portalDisc.material.opacity = 0.45 + Math.sin(time * 3.5) * 0.18;
