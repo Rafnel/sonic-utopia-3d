@@ -268,21 +268,24 @@ export function createSonicModel() {
 
             if (modelLoaded && mixer) {
                 if (state.hurtTimer > 0 && actions['Hurt-loop']) {
-                    playAnim('Hurt-loop', 1.0, 0.08);
+                    playAnim('Hurt-loop', 1.6, 0.08);
                 } else if (!state.grounded) {
                     if (state.vel.y > 0 && actions['FallUp-loop']) {
-                        playAnim('FallUp-loop', 1.1, 0.1);
+                        playAnim('FallUp-loop', 1.2, 0.1);
                     } else if (actions['FallDown-loop']) {
-                        playAnim('FallDown-loop', 1.1, 0.1);
+                        playAnim('FallDown-loop', 1.2, 0.1);
                     }
-                } else if (spd > 44 && actions['Boost-loop']) {
-                    playAnim('Boost-loop', 1.15 + (spd - 44) * 0.018, 0.12);
+                } else if (spd > 42 && actions['Boost-loop']) {
+                    // 1.32s clip -> 4.6x to 9.2x for blazing supersonic Sonic leg cycles!
+                    playAnim('Boost-loop', 4.6 + (spd - 42) * 0.085, 0.1);
                 } else if (spd > 18 && actions['Run-loop']) {
-                    playAnim('Run-loop', 0.95 + (spd - 18) * 0.024, 0.12);
-                } else if (spd > 1.2 && actions['Jog-loop']) {
-                    playAnim('Jog-loop', 0.9 + spd * 0.055, 0.14);
+                    // 1.32s clip -> 3.2x to 5.6x for crisp, snappy Sonic running stride!
+                    playAnim('Run-loop', 3.2 + (spd - 18) * 0.10, 0.1);
+                } else if (spd > 1.0 && actions['Jog-loop']) {
+                    // 1.32s clip -> 1.8x to 4.3x so even slow movement feels lively!
+                    playAnim('Jog-loop', 1.8 + spd * 0.14, 0.12);
                 } else {
-                    playAnim('Idle-loop', 1.0, 0.18);
+                    playAnim('Idle-loop', 1.25, 0.16);
                 }
                 mixer.update(dt);
             }
