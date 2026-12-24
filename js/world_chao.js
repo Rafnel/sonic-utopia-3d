@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // ============================================================================
 // SONIC ADVENTURE 2–STYLE 3D CHAO GARDEN
-// Lush sunny paradise basin, sparkling turquoise pond, animated cliff waterfall,
-// fruit-bearing Chao palm trees, Black Market kiosk, Green Hill Warp Portal,
-// and adorable autonomous 3D Chao with floating emotion balls, hats, & AI!
+// Authentic 3D Chao GLB models (per-variant/Hero/Dark tinting & hats),
+// whimsical SA2 Black Market Cottage Pavilion, feathered fruit palm trees,
+// sparkling turquoise pond, rocky waterfall, & autonomous 3D Chao AI!
 // ============================================================================
 
 export const GARDEN_RADIUS = 44;
@@ -15,9 +16,8 @@ export function getChaoGardenHeight(x, z) {
     let h = 1.6;
     if (pondDist < 13) {
         const t = Math.max(0, 1 - pondDist / 13);
-        h = 1.6 - t * t * 2.5; // Gentle sandy slope into shallow sparkling water
+        h = 1.6 - t * t * 2.5;
     } else {
-        // Gentle sunny SA2 grassy mounds around the perimeter
         h = 1.6 + Math.sin(x * 0.09) * Math.cos(z * 0.09) * 1.1;
     }
 
@@ -41,169 +41,282 @@ export function getChaoGardenNormal(x, z, out = new THREE.Vector3()) {
 }
 
 const VARIANT_PALETTES = {
-    normal: { body: 0xF8FAFC, tip: 0x38BDF8, belly: 0xFEF9C3, ball: 0xFACC15 },
-    sky:    { body: 0xBAE6FD, tip: 0x0284C7, belly: 0xFFFFFF, ball: 0x38BDF8 },
-    ruby:   { body: 0xFFE4E6, tip: 0xF43F5E, belly: 0xFFFBEB, ball: 0xFB7185 },
-    gold:   { body: 0xFEF08A, tip: 0xF59E0B, belly: 0xFFFFFF, ball: 0xFDE047 }
+    normal: { body: 0xFFFFFF, tip: 0x38BDF8, belly: 0xFFFBEB, wing: 0xFDA4AF, ball: 0xFACC15, eggA: '#F8FAFC', eggB: '#38BDF8' },
+    sky:    { body: 0xBAE6FD, tip: 0x0284C7, belly: 0xFFFFFF, wing: 0x7DD3FC, ball: 0x38BDF8, eggA: '#E0F2FE', eggB: '#0284C7' },
+    ruby:   { body: 0xFFD1DC, tip: 0xF43F5E, belly: 0xFFF5F7, wing: 0xFB7185, ball: 0xFB7185, eggA: '#FFE4E6', eggB: '#E11D48' },
+    gold:   { body: 0xFEF08A, tip: 0xF59E0B, belly: 0xFFFBEB, wing: 0xFDE047, ball: 0xFACC15, eggA: '#FEF9C3', eggB: '#D97706' }
 };
+
+function makeEggTexture(colorA, colorB) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, colorA);
+    g.addColorStop(0.62, colorA);
+    g.addColorStop(1, colorB);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = colorB;
+    for (let i = 0; i < 12; i++) {
+        const x = (i * 53 + 22) % 240;
+        const y = 32 + (i % 4) * 46;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 16, 12, (i % 3) * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+function makeBlackMarketSignTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+
+    // Warm dark cedar wood sign background with gold frame
+    const bg = ctx.createLinearGradient(0, 0, 0, 160);
+    bg.addColorStop(0, '#1E293B');
+    bg.addColorStop(1, '#0F172A');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 160);
+
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, 492, 140);
+
+    // Golden Ring emblem on left
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(68, 80, 30, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crisp SA2 Black Market title
+    ctx.fillStyle = '#FEF08A';
+    ctx.font = 'bold 46px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BLACK MARKET', 288, 66);
+
+    ctx.fillStyle = '#7DD3FC';
+    ctx.font = 'bold 24px system-ui, -apple-system, sans-serif';
+    ctx.fillText('CHAO EGGS • FRUITS • HATS', 288, 114);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
 
 function createChaoHatMesh(hatId) {
     const g = new THREE.Group();
     if (hatId === 'hat_shell') {
         const shell = new THREE.Mesh(
-            new THREE.SphereGeometry(0.56, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
-            new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.45 })
+            new THREE.SphereGeometry(0.46, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+            new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.4 })
         );
-        shell.position.y = 0.15;
         g.add(shell);
     } else if (hatId === 'hat_cap') {
         const dome = new THREE.Mesh(
-            new THREE.SphereGeometry(0.52, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
-            new THREE.MeshStandardMaterial({ color: 0xEF4444, roughness: 0.4 })
+            new THREE.SphereGeometry(0.44, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+            new THREE.MeshStandardMaterial({ color: 0xEF4444, roughness: 0.38 })
         );
-        dome.position.y = 0.18;
         const visor = new THREE.Mesh(
-            new THREE.BoxGeometry(0.75, 0.08, 0.5),
+            new THREE.BoxGeometry(0.68, 0.08, 0.45),
             new THREE.MeshStandardMaterial({ color: 0xDC2626 })
         );
-        visor.position.set(0, 0.22, 0.46);
+        visor.position.set(0, 0.04, 0.4);
         g.add(dome, visor);
     } else if (hatId === 'hat_halo') {
         const halo = new THREE.Mesh(
-            new THREE.TorusGeometry(0.42, 0.06, 8, 20),
+            new THREE.TorusGeometry(0.38, 0.055, 8, 22),
             new THREE.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xCA8A04, roughness: 0.2 })
         );
         halo.rotation.x = Math.PI / 2;
-        halo.position.y = 0.92;
+        halo.position.y = 0.48;
         g.add(halo);
     } else if (hatId === 'hat_crown') {
         const band = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.36, 0.3, 0.34, 6),
-            new THREE.MeshStandardMaterial({ color: 0xF59E0B, metalness: 0.65, roughness: 0.25 })
+            new THREE.CylinderGeometry(0.32, 0.26, 0.32, 6),
+            new THREE.MeshStandardMaterial({ color: 0xF59E0B, metalness: 0.65, roughness: 0.22 })
         );
-        band.position.y = 0.62;
+        band.position.y = 0.22;
         g.add(band);
     }
     return g;
 }
 
-function createChaoMesh(data) {
-    const g = new THREE.Group();
-    const pal = VARIANT_PALETTES[data.variant] || VARIANT_PALETTES.normal;
+function buildBlackMarketCottage(textures) {
+    const shopGroup = new THREE.Group();
 
-    if (data.stage === 'egg') {
-        const egg = new THREE.Mesh(
-            new THREE.SphereGeometry(0.78, 16, 14),
-            new THREE.MeshStandardMaterial({ color: pal.body, roughness: 0.32 })
-        );
-        egg.scale.set(0.92, 1.28, 0.92);
-        egg.position.y = 0.95;
-        egg.castShadow = true;
-        g.add(egg);
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.88 });
+    const stoneTrimMat = new THREE.MeshStandardMaterial({ color: 0x94A3B8, roughness: 0.85 });
+    const stuccoMat = new THREE.MeshStandardMaterial({ color: 0xFFF9EC, roughness: 0.72 });
+    const timberMat = new THREE.MeshStandardMaterial({ map: textures.palmBark, color: 0x7C4A22, roughness: 0.78 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x0EA5E9, roughness: 0.44, metalness: 0.08 });
+    const roofTrimMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, metalness: 0.55, roughness: 0.28 });
+    const windowGlowMat = new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 0.7, roughness: 0.2 });
 
-        // Decorative pastel spots on the Chao Egg!
-        const spotMat = new THREE.MeshStandardMaterial({ color: pal.tip, roughness: 0.35 });
-        for (let i = 0; i < 4; i++) {
-            const a = (i / 4) * Math.PI * 2;
-            const s = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), spotMat);
-            s.position.set(Math.cos(a) * 0.58, 0.85 + (i % 2) * 0.25, Math.sin(a) * 0.58);
-            g.add(s);
+    // 1. Raised Cobblestone Terrace & Front Entry Steps
+    const terrace = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.85, 8.6), stoneMat);
+    terrace.position.set(0, 0.42, 0.4);
+    terrace.receiveShadow = true;
+    terrace.castShadow = true;
+    shopGroup.add(terrace);
+
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.42, 1.4), stoneTrimMat);
+    step1.position.set(0, 0.21, 5.1);
+    step1.receiveShadow = true;
+    shopGroup.add(step1);
+
+    // 2. Main Cream Stucco Cottage Walls + Half-Timber Framing
+    const wallW = 8.4, wallH = 5.2, wallD = 6.2;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(wallW, wallH, wallD), stuccoMat);
+    body.position.set(0, 0.85 + wallH * 0.5, -0.3);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    shopGroup.add(body);
+
+    // Dark timber corner pillars & horizontal cross-beams
+    [-wallW * 0.5, wallW * 0.5].forEach((px) => {
+        [-wallD * 0.5 - 0.3, wallD * 0.5 - 0.3].forEach((pz) => {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, wallH + 0.1, 0.42), timberMat);
+            post.position.set(px, 0.85 + wallH * 0.5, pz);
+            post.castShadow = true;
+            shopGroup.add(post);
+        });
+    });
+    const frontBeam = new THREE.Mesh(new THREE.BoxGeometry(wallW + 0.4, 0.36, 0.36), timberMat);
+    frontBeam.position.set(0, 0.85 + wallH, wallD * 0.5 - 0.28);
+    shopGroup.add(frontBeam);
+
+    // 3. Whimsical Sculpted Overhanging SA2 Gable Roof (two pitched slopes + gable triangles + gold finial!)
+    const roofGroup = new THREE.Group();
+    roofGroup.position.set(0, 0.85 + wallH, -0.3);
+
+    const slopeW = 5.6;
+    const slopeD = wallD + 2.2;
+    const slopeL = new THREE.Mesh(new THREE.BoxGeometry(slopeW, 0.38, slopeD), roofMat);
+    slopeL.position.set(-2.3, 1.55, 0);
+    slopeL.rotation.z = 0.56;
+    slopeL.castShadow = true;
+    const slopeR = new THREE.Mesh(new THREE.BoxGeometry(slopeW, 0.38, slopeD), roofMat);
+    slopeR.position.set(2.3, 1.55, 0);
+    slopeR.rotation.z = -0.56;
+    slopeR.castShadow = true;
+
+    const ridgeBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, slopeD + 0.4, 10), roofTrimMat);
+    ridgeBeam.rotation.x = Math.PI / 2;
+    ridgeBeam.position.set(0, 3.05, 0);
+
+    // Front & back cream stucco gable pediments
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-wallW * 0.5, 0);
+    gableShape.lineTo(wallW * 0.5, 0);
+    gableShape.lineTo(0, 2.95);
+    gableShape.closePath();
+    const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: wallD - 0.05, bevelEnabled: false });
+    gableGeo.translate(0, 0, -(wallD - 0.05) * 0.5);
+    const gableMesh = new THREE.Mesh(gableGeo, stuccoMat);
+    gableMesh.castShadow = true;
+
+    // Decorative golden star / Chao orb finial on front roof peak!
+    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), roofTrimMat);
+    finial.position.set(0, 3.65, slopeD * 0.5 - 0.15);
+    roofGroup.add(slopeL, slopeR, ridgeBeam, gableMesh, finial);
+    shopGroup.add(roofGroup);
+
+    // 4. Arched Wooden Boutique Doorway + Glowing Mullioned Windows & Flower Boxes
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.3, 3.1, 0.35), timberMat);
+    doorFrame.position.set(0, 2.4, wallD * 0.5 - 0.25);
+    const doorArch = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.35, 16, 1, false, 0, Math.PI), timberMat);
+    doorArch.rotation.z = Math.PI / 2;
+    doorArch.rotation.y = Math.PI / 2;
+    doorArch.position.set(0, 3.95, wallD * 0.5 - 0.25);
+    const doorInner = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.85, 0.38), windowGlowMat);
+    doorInner.position.set(0, 2.35, wallD * 0.5 - 0.24);
+    shopGroup.add(doorFrame, doorArch, doorInner);
+
+    // Flanking warm glowing windows + flower boxes!
+    const flowerColors = [0xFB7185, 0xFACC15, 0x38BDF8];
+    [-2.75, 2.75].forEach((wx) => {
+        const winFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.75, 0.28), timberMat);
+        winFrame.position.set(wx, 3.4, wallD * 0.5 - 0.26);
+        const winPane = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.42, 0.32), windowGlowMat);
+        winPane.position.set(wx, 3.4, wallD * 0.5 - 0.25);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.42, 0.55), timberMat);
+        box.position.set(wx, 2.35, wallD * 0.5 - 0.05);
+        shopGroup.add(winFrame, winPane, box);
+        for (let b = 0; b < 3; b++) {
+            const fl = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(0.24, 0),
+                new THREE.MeshStandardMaterial({ color: flowerColors[b], roughness: 0.45 })
+            );
+            fl.position.set(wx - 0.5 + b * 0.5, 2.68, wallD * 0.5 + 0.05);
+            shopGroup.add(fl);
         }
-        g.userData.isEgg = true;
-        return g;
-    }
-
-    const isHero = (data.alignment || 0) >= 25;
-    const isDark = (data.alignment || 0) <= -25;
-    const bodyColor = isHero ? 0xFFFDF5 : isDark ? 0x334155 : pal.body;
-    const tipColor = isHero ? 0x38BDF8 : isDark ? 0xF43F5E : pal.tip;
-
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.38 });
-    const tipMat = new THREE.MeshStandardMaterial({ color: tipColor, roughness: 0.32 });
-    const bellyMat = new THREE.MeshStandardMaterial({ color: pal.belly, roughness: 0.45 });
-    const blackMat = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.15 });
-    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF });
-
-    // Round chubby SA2 Chao body
-    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.52, 14, 12), bodyMat);
-    torso.scale.set(0.95, 1.05, 0.9);
-    torso.position.y = 0.65;
-    torso.castShadow = true;
-    g.add(torso);
-
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), bellyMat);
-    belly.position.set(0, 0.62, 0.24);
-    g.add(belly);
-
-    // Big adorable SA2 teardrop Chao head
-    const head = new THREE.Group();
-    head.position.set(0, 1.42, 0.04);
-    const headBall = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 14), bodyMat);
-    headBall.scale.set(1.06, 0.94, 1.0);
-    headBall.castShadow = true;
-    head.add(headBall);
-
-    // Signature pointed teardrop crest on top of head!
-    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.62, 12), tipMat);
-    crest.position.set(0, 0.62, -0.05);
-    crest.rotation.x = -0.18;
-    head.add(crest);
-
-    // Oversized glossy SA2 Chao eyes!
-    [-0.24, 0.24].forEach((ex) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), blackMat);
-        eye.scale.set(0.95, 1.22, 0.55);
-        eye.position.set(ex, 0.02, 0.56);
-        head.add(eye);
-        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.048, 6, 6), whiteMat);
-        glint.position.set(ex + 0.035, 0.09, 0.63);
-        head.add(glint);
     });
 
-    // Optional wearable 3D Hat!
-    if (data.hat) {
-        head.add(createChaoHatMesh(data.hat));
+    // 5. Scalloped Boutique Market Awning & Carved Display Counter with Glossy Chao Eggs!
+    for (let i = 0; i < 7; i++) {
+        const stripe = new THREE.Mesh(
+            new THREE.BoxGeometry(1.18, 0.16, 2.35),
+            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x0284C7 : 0xFFFFFF, roughness: 0.42 })
+        );
+        stripe.position.set(-3.54 + i * 1.18, 4.75, wallD * 0.5 + 0.85);
+        stripe.rotation.x = 0.26;
+        stripe.castShadow = true;
+        shopGroup.add(stripe);
     }
 
-    // Iconic SA2 Floating Glowing Emotion Ball above head!
-    const emoBall = new THREE.Mesh(
-        new THREE.SphereGeometry(0.18, 12, 10),
-        new THREE.MeshStandardMaterial({ color: pal.ball, emissive: pal.ball, emissiveIntensity: 0.45, roughness: 0.2 })
+    // Carved wooden display counter on right front porch
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.25, 1.25), timberMat);
+    counter.position.set(2.5, 1.48, 3.6);
+    counter.castShadow = true;
+    shopGroup.add(counter);
+
+    // Glossy display Chao Eggs on counter!
+    [
+        { a: '#E0F2FE', b: '#0284C7' },
+        { a: '#FFE4E6', b: '#E11D48' },
+        { a: '#FEF9C3', b: '#D97706' }
+    ].forEach((ec, idx) => {
+        const egg = new THREE.Mesh(
+            new THREE.SphereGeometry(0.32, 12, 10),
+            new THREE.MeshStandardMaterial({ map: makeEggTexture(ec.a, ec.b), roughness: 0.22 })
+        );
+        egg.scale.set(0.85, 1.25, 0.85);
+        egg.position.set(1.35 + idx * 1.15, 2.48, 3.6);
+        shopGroup.add(egg);
+    });
+
+    // 6. Crisp Hand-Painted "BLACK MARKET" Signboard mounted on the Gable!
+    const signTex = makeBlackMarketSignTexture();
+    const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(5.6, 1.65, 0.24),
+        [
+            timberMat, timberMat, timberMat, timberMat,
+            new THREE.MeshBasicMaterial({ map: signTex }),
+            timberMat
+        ]
     );
-    emoBall.position.set(0, 1.25, 0);
-    head.add(emoBall);
-    g.userData.emoBall = emoBall;
-    g.add(head);
+    signBoard.position.set(0, 6.25, wallD * 0.5 + 0.1);
+    shopGroup.add(signBoard);
 
-    // Cute tiny stubby arms & feet with colored tips
-    const leftArm = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), tipMat);
-    leftArm.scale.set(0.85, 1.25, 0.85);
-    leftArm.position.set(-0.52, 0.74, 0.1);
-    const rightArm = leftArm.clone();
-    rightArm.position.x = 0.52;
-    g.add(leftArm, rightArm);
-
-    const leftFoot = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), tipMat);
-    leftFoot.scale.set(0.9, 0.72, 1.25);
-    leftFoot.position.set(-0.24, 0.18, 0.12);
-    const rightFoot = leftFoot.clone();
-    rightFoot.position.x = 0.24;
-    g.add(leftFoot, rightFoot);
-
-    // Cute miniature fluttering Chao wings on back!
-    const wingMat = new THREE.MeshStandardMaterial({
-        color: isHero ? 0xE0F2FE : isDark ? 0x9333EA : 0xFDA4AF,
-        roughness: 0.4
+    // Flanking warm glowing lanterns!
+    [-1.65, 1.65].forEach((lx) => {
+        const lantern = new THREE.Mesh(
+            new THREE.SphereGeometry(0.26, 10, 8),
+            new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 1.0 })
+        );
+        lantern.position.set(lx, 4.1, wallD * 0.5 + 0.15);
+        shopGroup.add(lantern);
     });
-    const wingL = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), wingMat);
-    wingL.scale.set(1.2, 0.85, 0.25);
-    wingL.position.set(-0.34, 0.82, -0.45);
-    const wingR = wingL.clone();
-    wingR.position.x = 0.34;
-    g.add(wingL, wingR);
 
-    g.userData.parts = { head, leftArm, rightArm, leftFoot, rightFoot, wingL, wingR, emoBall };
-    return g;
+    return shopGroup;
 }
 
 export function buildChaoGardenWorld(scene, textures) {
@@ -214,13 +327,13 @@ export function buildChaoGardenWorld(scene, textures) {
     scene.background = new THREE.Color(0x88E5FF);
     scene.fog = new THREE.FogExp2(0xB8F2FF, 0.0045);
 
-    const hemi = new THREE.HemisphereLight(0xFFFCEB, 0x4ADE80, 1.05);
+    const hemi = new THREE.HemisphereLight(0xFFFCEB, 0x4ADE80, 1.15);
     root.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xFFF7D6, 1.25);
+    const sun = new THREE.DirectionalLight(0xFFF7D6, 1.38);
     sun.position.set(45, 75, 35);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(2048, 2048);
     const d = 55;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
@@ -228,14 +341,14 @@ export function buildChaoGardenWorld(scene, textures) {
     sun.shadow.camera.bottom = -d;
     root.add(sun);
 
-    // 1. Lush SA2 Garden Terrain Bowl
+    // 1. Lush SA2 Garden Terrain Bowl (smooth sunlit grass + sandy pond shore!)
     const size = GARDEN_RADIUS * 2.2;
-    const geo = new THREE.PlaneGeometry(size, size, 80, 80);
+    const geo = new THREE.PlaneGeometry(size, size, 88, 88);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const grass = new THREE.Color(0x52D658);
-    const grassHi = new THREE.Color(0x7AE86E);
+    const grass = new THREE.Color(0x4BD454);
+    const grassHi = new THREE.Color(0x6BE466);
     const sand = new THREE.Color(0xFDE68A);
     const rock = new THREE.Color(0xB07D56);
     const tmp = new THREE.Color();
@@ -246,9 +359,12 @@ export function buildChaoGardenWorld(scene, textures) {
         const vy = getChaoGardenHeight(vx, vz);
         pos.setY(i, vy);
         const r = Math.hypot(vx, vz);
-        if (vy < 0.7) tmp.copy(sand);
-        else if (r > GARDEN_RADIUS - 6) tmp.copy(rock);
-        else tmp.copy(((Math.floor(vx / 4) + Math.floor(vz / 4)) & 1) === 0 ? grass : grassHi);
+        if (vy < 0.72) tmp.copy(sand);
+        else if (r > GARDEN_RADIUS - 6.5) tmp.copy(rock);
+        else {
+            const blend = 0.5 + 0.5 * Math.sin(vx * 0.18) * Math.cos(vz * 0.18);
+            tmp.copy(grass).lerp(grassHi, blend);
+        }
         colors[i * 3] = tmp.r;
         colors[i * 3 + 1] = tmp.g;
         colors[i * 3 + 2] = tmp.b;
@@ -258,12 +374,16 @@ export function buildChaoGardenWorld(scene, textures) {
 
     const terrain = new THREE.Mesh(
         geo,
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
+        new THREE.MeshStandardMaterial({
+            map: textures.chaoGrass,
+            vertexColors: true,
+            roughness: 0.85
+        })
     );
     terrain.receiveShadow = true;
     root.add(terrain);
 
-    // 2. Sparkling Turquoise SA2 Chao Swimming Pond (reaches right under the waterfall!)
+    // 2. Sparkling Turquoise SA2 Chao Swimming Pond
     const pondWater = new THREE.Mesh(
         new THREE.CircleGeometry(15.5, 36),
         new THREE.MeshStandardMaterial({
@@ -316,19 +436,34 @@ export function buildChaoGardenWorld(scene, textures) {
     splashRing.position.set(0, 0.74, -16.0);
     root.add(splashRing);
 
-    // 4. Interactive Fruit-Bearing SA2 Tropical Chao Palm Trees!
+    // 4. Interactive Fruit-Bearing SA2 Feathered Tropical Chao Palm Trees!
     const fruitTrees = [
         { x: -19, z: -2, hasFruit: true, cooldown: 0 },
         { x: 18,  z: -8, hasFruit: true, cooldown: 0 },
         { x: -16, z: 16, hasFruit: true, cooldown: 0 }
     ];
-    const frondMat = new THREE.MeshStandardMaterial({ color: 0x22C55E, roughness: 0.58, side: THREE.DoubleSide });
+    const frondMat = new THREE.MeshStandardMaterial({
+        map: textures.palmFrond,
+        alphaTest: 0.42,
+        roughness: 0.55,
+        side: THREE.DoubleSide
+    });
+    const frondGeo = new THREE.PlaneGeometry(2.8, 6.4, 2, 8);
+    const fPos = frondGeo.attributes.position;
+    for (let i = 0; i < fPos.count; i++) {
+        const x = fPos.getX(i);
+        const y = fPos.getY(i);
+        const t = (y + 3.2) / 6.4;
+        const archZ = -Math.sin(t * Math.PI * 0.7) * 1.1 + t * t * 2.4;
+        fPos.setXYZ(i, x, t * 6.4, archZ + Math.abs(x) * 0.16);
+    }
+    frondGeo.computeVertexNormals();
+
     for (const ft of fruitTrees) {
         const ty = getChaoGardenHeight(ft.x, ft.z);
         const tg = new THREE.Group();
         tg.position.set(ft.x, ty, ft.z);
 
-        // Gently curved segmented palm trunk
         let cy = 0, cx = 0;
         for (let s = 0; s < 5; s++) {
             const seg = new THREE.Mesh(
@@ -342,22 +477,18 @@ export function buildChaoGardenWorld(scene, textures) {
             cy += 1.62;
             cx += 0.1 * s;
         }
-        // Lush arched SA2 palm crown
         const crown = new THREE.Group();
         crown.position.set(cx, cy, 0);
-        for (let i = 0; i < 7; i++) {
-            const frond = new THREE.Group();
-            frond.rotation.y = (i / 7) * Math.PI * 2;
-            const leaf = new THREE.Mesh(new THREE.ConeGeometry(1.05, 4.4, 4), frondMat);
-            leaf.rotation.z = -Math.PI * 0.42;
-            leaf.position.set(1.9, 0.25, 0);
-            leaf.scale.set(1, 1, 0.24);
-            frond.add(leaf);
+        for (let i = 0; i < 10; i++) {
+            const frond = new THREE.Mesh(frondGeo, frondMat);
+            frond.rotation.order = 'YXZ';
+            frond.rotation.y = (i / 10) * Math.PI * 2 + (i % 2) * 0.15;
+            frond.rotation.x = Math.PI * (i % 2 === 0 ? 0.36 : 0.50);
+            frond.castShadow = true;
             crown.add(frond);
         }
         tg.add(crown);
 
-        // Glowing hanging Chao Fruits!
         const fruitGroup = new THREE.Group();
         const fMat = new THREE.MeshStandardMaterial({ color: 0xFB7185, emissive: 0x881337, roughness: 0.22 });
         for (let i = 0; i < 3; i++) {
@@ -372,60 +503,27 @@ export function buildChaoGardenWorld(scene, textures) {
         root.add(tg);
     }
 
-    // 5. Cozy SA2 Black Market / Chao Kindergarten Kiosk with Striped Awning & Display Eggs!
-    const shopPos = new THREE.Vector3(20, getChaoGardenHeight(20, 12), 12);
-    const shopGroup = new THREE.Group();
-    shopGroup.position.copy(shopPos);
-    shopGroup.rotation.y = -Math.PI * 0.28;
-
-    const booth = new THREE.Mesh(
-        new THREE.BoxGeometry(6.8, 4.2, 4.6),
-        new THREE.MeshStandardMaterial({ color: 0xFFF7ED, roughness: 0.6 })
-    );
-    booth.position.y = 2.1;
-    booth.castShadow = true;
-    const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(5.6, 2.8, 4),
-        new THREE.MeshStandardMaterial({ color: 0xEF4444, roughness: 0.42 })
-    );
-    roof.rotation.y = Math.PI / 4;
-    roof.position.y = 5.4;
-    // Striped red & white front market awning!
-    for (let i = 0; i < 6; i++) {
-        const stripe = new THREE.Mesh(
-            new THREE.BoxGeometry(1.12, 0.2, 1.9),
-            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xEF4444 : 0xFFFFFF, roughness: 0.4 })
-        );
-        stripe.position.set(-2.8 + i * 1.12, 3.65, 2.85);
-        stripe.rotation.x = 0.28;
-        shopGroup.add(stripe);
+    // 4B. Cozy Garden Perimeter Bushes & Wildflowers
+    const bushGeo = new THREE.IcosahedronGeometry(1.2, 1);
+    bushGeo.scale(1.2, 0.8, 1.2);
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x34C746, roughness: 0.75 });
+    for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2;
+        const bx = Math.cos(a) * (GARDEN_RADIUS - 10.5);
+        const bz = Math.sin(a) * (GARDEN_RADIUS - 10.5);
+        if (Math.hypot(bx - 20, bz - 12) < 9 || Math.hypot(bx, bz - 25) < 7) continue;
+        const bush = new THREE.Mesh(bushGeo, bushMat);
+        bush.position.set(bx, getChaoGardenHeight(bx, bz) + 0.45, bz);
+        bush.scale.setScalar(0.85 + (i % 4) * 0.22);
+        bush.castShadow = true;
+        root.add(bush);
     }
-    const counter = new THREE.Mesh(
-        new THREE.BoxGeometry(6.2, 1.3, 1.4),
-        new THREE.MeshStandardMaterial({ color: 0xB45309, roughness: 0.7 })
-    );
-    counter.position.set(0, 0.85, 2.7);
-    // Decorative Chao Eggs & Glowing Lanterns on the shop counter!
-    [0x38BDF8, 0xFB7185, 0xFACC15].forEach((ec, idx) => {
-        const egg = new THREE.Mesh(
-            new THREE.SphereGeometry(0.32, 10, 8),
-            new THREE.MeshStandardMaterial({ color: ec, roughness: 0.25 })
-        );
-        egg.scale.set(0.85, 1.25, 0.85);
-        egg.position.set(-1.6 + idx * 1.6, 1.85, 2.75);
-        shopGroup.add(egg);
-    });
-    const signBoard = new THREE.Mesh(
-        new THREE.BoxGeometry(4.4, 1.0, 0.22),
-        new THREE.MeshStandardMaterial({ color: 0x1E293B, emissive: 0x0F172A })
-    );
-    signBoard.position.set(0, 4.75, 2.45);
-    const signAccent = new THREE.Mesh(
-        new THREE.SphereGeometry(0.32, 10, 8),
-        new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xCA8A04 })
-    );
-    signAccent.position.set(0, 4.75, 2.65);
-    shopGroup.add(booth, roof, counter, signBoard, signAccent);
+
+    // 5. Whimsical SA2 Black Market Cottage Pavilion!
+    const shopPos = new THREE.Vector3(20, getChaoGardenHeight(20, 12), 12);
+    const shopGroup = buildBlackMarketCottage(textures);
+    shopGroup.position.copy(shopPos);
+    shopGroup.rotation.y = -Math.PI * 0.34;
     root.add(shopGroup);
 
     // 6. Glowing Green Hill Return Warp Portal at (0, y, 25)
@@ -445,10 +543,143 @@ export function buildChaoGardenWorld(scene, textures) {
     portalGroup.add(pRing, pDisc);
     root.add(portalGroup);
 
-    // 7. Live 3D Chao Entity Manager + Floating 3D Hearts!
+    // 7. Authentic 3D Chao GLB Loader + Live Autonomous Chao Entity Manager!
+    let chaoGlbTemplate = null;
+    let lastSyncedList = [];
     const chaoEntities = [];
     const chaoContainer = new THREE.Group();
     root.add(chaoContainer);
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load('./assets/chao.glb', (gltf) => {
+        const model = gltf.scene;
+        // Hide the baked 'ground' plane inside chao.glb so Chao stand cleanly on the garden grass!
+        model.traverse((obj) => {
+            if (obj.isMesh) {
+                const matName = obj.material && obj.material.name ? obj.material.name.toLowerCase() : '';
+                if (matName.includes('ground')) {
+                    obj.visible = false;
+                } else {
+                    obj.castShadow = true;
+                    obj.receiveShadow = true;
+                }
+            }
+        });
+        model.updateMatrixWorld(true);
+        // Measure only visible Chao body meshes
+        const box = new THREE.Box3();
+        model.traverse((obj) => {
+            if (obj.isMesh && obj.visible) box.expandByObject(obj);
+        });
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const targetH = 1.95;
+        const scale = size.y > 0.001 ? targetH / size.y : 1.0;
+        model.scale.setScalar(scale);
+        model.updateMatrixWorld(true);
+        const sb = new THREE.Box3();
+        model.traverse((obj) => {
+            if (obj.isMesh && obj.visible) sb.expandByObject(obj);
+        });
+        const center = new THREE.Vector3();
+        sb.getCenter(center);
+        model.position.set(-center.x, -sb.min.y, -center.z);
+        chaoGlbTemplate = model;
+        if (lastSyncedList.length > 0) syncChaoList(lastSyncedList);
+    });
+
+    function buildChaoInstance(data) {
+        const g = new THREE.Group();
+        const pal = VARIANT_PALETTES[data.variant] || VARIANT_PALETTES.normal;
+
+        // Glossy two-tone SA2 Chao Egg
+        if (data.stage === 'egg') {
+            const egg = new THREE.Mesh(
+                new THREE.SphereGeometry(0.76, 18, 16),
+                new THREE.MeshStandardMaterial({
+                    map: makeEggTexture(pal.eggA, pal.eggB),
+                    roughness: 0.24,
+                    metalness: 0.05
+                })
+            );
+            egg.scale.set(0.92, 1.28, 0.92);
+            egg.position.y = 0.96;
+            egg.castShadow = true;
+            g.add(egg);
+            g.userData.isEgg = true;
+            return g;
+        }
+
+        const isHero = (data.alignment || 0) >= 25;
+        const isDark = (data.alignment || 0) <= -25;
+        const isAdult = data.stage === 'adult';
+        const bodyTint = isHero ? 0xFFFDF5 : isDark ? 0x3B4258 : pal.body;
+        const tipTint = isHero ? 0x38BDF8 : isDark ? 0xF43F5E : pal.tip;
+        const wingTint = isHero ? 0xE0F2FE : isDark ? 0x9333EA : pal.wing;
+        const ballTint = isHero ? 0x38BDF8 : isDark ? 0xF43F5E : pal.ball;
+
+        if (chaoGlbTemplate) {
+            const clone = chaoGlbTemplate.clone(true);
+            clone.traverse((obj) => {
+                if (!obj.isMesh || !obj.visible) return;
+                const origMat = obj.material;
+                if (!origMat) return;
+                const m = origMat.clone();
+                const name = (m.name || '').toLowerCase();
+                // Preserve crisp SA2 Chao eyes untouched; tint body, belly, limbs, wings & emotion dot!
+                if (name.includes('head') || name.includes('belly')) {
+                    m.color.setHex(bodyTint);
+                } else if (name.includes('feet') || name.includes('arm') || name.includes('tail')) {
+                    m.color.setHex(tipTint);
+                } else if (name.includes('wing')) {
+                    m.color.setHex(wingTint);
+                } else if (name.includes('dot')) {
+                    m.color.setHex(ballTint);
+                    if (m.emissive) {
+                        m.emissive.setHex(ballTint);
+                        m.emissiveIntensity = 0.45;
+                    }
+                }
+                if (typeof m.metalness === 'number' && m.metalness > 0.2) m.metalness = 0.1;
+                if (typeof m.roughness === 'number' && m.roughness < 0.3) m.roughness = 0.38;
+                m.needsUpdate = true;
+                obj.material = m;
+            });
+
+            const bodyWrap = new THREE.Group();
+            bodyWrap.add(clone);
+            if (isAdult) bodyWrap.scale.setScalar(1.18);
+            g.add(bodyWrap);
+            g.userData.bodyWrap = bodyWrap;
+
+            // Hero Halo or Dark Spike accent above head!
+            if (isHero) {
+                const halo = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.42, 0.05, 8, 22),
+                    new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xFACC15, emissiveIntensity: 0.7 })
+                );
+                halo.rotation.x = Math.PI / 2;
+                halo.position.y = isAdult ? 2.55 : 2.18;
+                g.add(halo);
+                g.userData.accent = halo;
+            } else if (isDark) {
+                const spike = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.24, 0),
+                    new THREE.MeshStandardMaterial({ color: 0xF43F5E, emissive: 0xE11D48, emissiveIntensity: 0.7 })
+                );
+                spike.position.y = isAdult ? 2.6 : 2.22;
+                g.add(spike);
+                g.userData.accent = spike;
+            }
+
+            if (data.hat) {
+                const hat = createChaoHatMesh(data.hat);
+                hat.position.set(0, isAdult ? 1.88 : 1.56, 0);
+                g.add(hat);
+            }
+        }
+        return g;
+    }
 
     const hearts = [];
     const heartMat = new THREE.MeshBasicMaterial({ color: 0xFB7185 });
@@ -461,58 +692,57 @@ export function buildChaoGardenWorld(scene, textures) {
     }
 
     function syncChaoList(chaoList) {
-        // Preserve existing positions where possible
+        lastSyncedList = chaoList || [];
         const oldPos = new Map(chaoEntities.map((c) => [c.data.id, { x: c.x, z: c.z, yaw: c.yaw }]));
         while (chaoContainer.children.length > 0) chaoContainer.remove(chaoContainer.children[0]);
         chaoEntities.length = 0;
 
-        for (let i = 0; i < chaoList.length; i++) {
-            const data = chaoList[i];
+        for (let i = 0; i < lastSyncedList.length; i++) {
+            const data = lastSyncedList[i];
             const prev = oldPos.get(data.id);
-            const x = prev ? prev.x : (Number(data.pos_x) || ((i - 0.5) * 6));
-            const z = prev ? prev.z : (Number(data.pos_z) || (4 + (i % 3) * 4));
-            const mesh = createChaoMesh(data);
-            mesh.position.set(x, getChaoGardenHeight(x, z), z);
+            const sx = prev ? prev.x : (Number.isFinite(data.pos_x) ? data.pos_x : (i - 1) * 5);
+            const sz = prev ? prev.z : (Number.isFinite(data.pos_z) ? data.pos_z : 6 + (i % 3) * 3);
+            const mesh = buildChaoInstance(data);
+            const sy = getChaoGardenHeight(sx, sz);
+            mesh.position.set(sx, sy, sz);
             chaoContainer.add(mesh);
 
             chaoEntities.push({
                 data,
                 mesh,
-                x,
-                z,
+                x: sx,
+                y: sy,
+                z: sz,
                 yaw: prev ? prev.yaw : Math.random() * Math.PI * 2,
-                targetX: x,
-                targetZ: z,
-                state: 'idle',
-                timer: 1 + Math.random() * 2.5,
-                happyTimer: 0
+                targetX: sx,
+                targetZ: sz,
+                stateTimer: 1 + Math.random() * 3,
+                moving: false,
+                excitedTimer: 0
             });
         }
     }
 
     return {
         root,
-        chaoEntities,
+        pondWater,
+        waterfall,
         fruitTrees,
         shopPos,
         portalPos,
-        getHeight: getChaoGardenHeight,
-        getNormal: getChaoGardenNormal,
+        chaoEntities,
         syncChaoList,
         spawnHeart,
-        celebrateChao(chaoId) {
-            const c = chaoEntities.find((e) => e.data.id === chaoId);
-            if (!c) return;
-            c.happyTimer = 1.6;
-            const y = getChaoGardenHeight(c.x, c.z);
-            for (let i = 0; i < 4; i++) spawnHeart(c.x, y + i * 0.2, c.z);
-        },
+        getHeight: getChaoGardenHeight,
+        getNormal: getChaoGardenNormal,
         update(dt, time) {
-            wfTex.offset.y = time * 1.1;
-            splashRing.scale.setScalar(1 + Math.sin(time * 8) * 0.12);
-            pRing.rotation.z = time * 1.6;
+            pondWater.material.map.offset.x = time * 0.025;
+            pondWater.material.map.offset.y = time * 0.015;
+            wfTex.offset.y = time * 0.65;
+            splashRing.scale.setScalar(1 + Math.sin(time * 5.5) * 0.14);
+            pRing.rotation.z = time * 1.3;
+            pDisc.material.opacity = 0.45 + Math.sin(time * 3.5) * 0.16;
 
-            // Update fruit tree regrowth
             for (const ft of fruitTrees) {
                 if (!ft.hasFruit) {
                     ft.cooldown -= dt;
@@ -523,89 +753,66 @@ export function buildChaoGardenWorld(scene, textures) {
                 }
             }
 
-            // Update floating 3D hearts
-            for (let i = hearts.length - 1; i >= 0; i--) {
-                const h = hearts[i];
-                h.life -= dt;
-                h.mesh.position.y += dt * 2.2;
-                h.mesh.rotation.y += dt * 4;
-                const sc = Math.max(0.01, h.life);
-                h.mesh.scale.setScalar(sc);
-                if (h.life <= 0) {
-                    root.remove(h.mesh);
-                    hearts.splice(i, 1);
-                }
-            }
-
-            // Autonomous 3D Chao AI (waddle, swim in pond, nap, bounce!)
+            // Autonomous adorable 3D Chao AI (waddle, swim in pond, hop with joy when petted!)
             for (const c of chaoEntities) {
-                const gy = getChaoGardenHeight(c.x, c.z);
-                if (c.data.stage === 'egg') {
-                    // Cute subtle egg wobble!
-                    c.mesh.position.set(c.x, gy, c.z);
-                    c.mesh.rotation.z = Math.sin(time * 3.5 + c.x) * 0.08;
+                if (c.excitedTimer > 0) c.excitedTimer -= dt;
+                if (c.mesh.userData.isEgg) {
+                    c.mesh.rotation.z = Math.sin(time * 3.2 + c.x) * 0.08;
                     continue;
                 }
 
-                c.timer -= dt;
-                if (c.happyTimer > 0) c.happyTimer -= dt;
-
-                if (c.timer <= 0) {
-                    if (Math.random() < 0.65) {
-                        c.state = 'walk';
+                c.stateTimer -= dt;
+                if (c.stateTimer <= 0) {
+                    c.moving = !c.moving;
+                    c.stateTimer = c.moving ? (2.5 + Math.random() * 3.5) : (1.5 + Math.random() * 2.5);
+                    if (c.moving) {
                         const ang = Math.random() * Math.PI * 2;
-                        const rad = 4 + Math.random() * 19;
+                        const rad = 5 + Math.random() * 22;
                         c.targetX = Math.cos(ang) * rad;
-                        c.targetZ = Math.sin(ang) * rad - 2;
-                        c.timer = 3 + Math.random() * 4;
-                    } else {
-                        c.state = 'idle';
-                        c.timer = 2 + Math.random() * 3;
+                        c.targetZ = Math.sin(ang) * rad;
                     }
                 }
 
-                let moving = false;
-                if (c.state === 'walk') {
+                if (c.moving) {
                     const dx = c.targetX - c.x;
                     const dz = c.targetZ - c.z;
                     const dist = Math.hypot(dx, dz);
-                    if (dist > 0.6) {
-                        moving = true;
-                        const spd = 2.6 + Math.min(2.5, (c.data.run || 1) * 0.08);
+                    if (dist < 1.2) {
+                        c.moving = false;
+                    } else {
+                        const spd = 2.4 + Math.min(2.5, (c.data.run || 1) * 0.06);
                         c.x += (dx / dist) * spd * dt;
                         c.z += (dz / dist) * spd * dt;
                         c.yaw = Math.atan2(dx, dz);
-                    } else {
-                        c.state = 'idle';
                     }
                 }
 
-                const curY = getChaoGardenHeight(c.x, c.z);
-                const inWater = curY < 0.55;
-                const drawY = inWater ? 0.38 + Math.sin(time * 4 + c.x) * 0.08 : curY;
-                const happyBounce = c.happyTimer > 0 ? Math.abs(Math.sin(time * 14)) * 0.85 : 0;
-
-                c.mesh.position.set(c.x, drawY + happyBounce, c.z);
+                const groundH = getChaoGardenHeight(c.x, c.z);
+                const inPond = groundH < 0.5;
+                const hop = c.excitedTimer > 0 ? Math.abs(Math.sin(time * 16)) * 0.85 : 0;
+                const waddleBob = c.moving ? Math.abs(Math.sin(time * 11 + c.x)) * 0.16 : Math.sin(time * 3.2 + c.x) * 0.05;
+                c.y = (inPond ? 0.32 + Math.sin(time * 4 + c.x) * 0.12 : groundH) + hop + waddleBob;
+                c.mesh.position.set(c.x, c.y, c.z);
                 c.mesh.rotation.y = c.yaw;
 
-                const parts = c.mesh.userData.parts;
-                if (parts) {
-                    const w = moving ? Math.sin(time * 12) : 0;
-                    parts.leftFoot.rotation.x = w * 0.65;
-                    parts.rightFoot.rotation.x = -w * 0.65;
-                    parts.leftArm.rotation.x = -w * 0.5 + (c.happyTimer > 0 ? -1.2 : 0);
-                    parts.rightArm.rotation.x = w * 0.5 + (c.happyTimer > 0 ? -1.2 : 0);
-                    parts.wingL.rotation.y = Math.sin(time * 16) * 0.4;
-                    parts.wingR.rotation.y = -Math.sin(time * 16) * 0.4;
-                    parts.emoBall.position.y = 1.24 + Math.sin(time * 4.5 + c.x) * 0.08;
-                    if (c.happyTimer > 0) {
-                        parts.emoBall.material.color.setHex(0xFB7185);
-                        parts.emoBall.material.emissive.setHex(0xFB7185);
-                    } else {
-                        const pal = VARIANT_PALETTES[c.data.variant] || VARIANT_PALETTES.normal;
-                        parts.emoBall.material.color.setHex(pal.ball);
-                        parts.emoBall.material.emissive.setHex(pal.ball);
-                    }
+                if (c.mesh.userData.bodyWrap) {
+                    c.mesh.userData.bodyWrap.rotation.z = c.moving ? Math.sin(time * 11 + c.x) * 0.12 : 0;
+                }
+                if (c.mesh.userData.accent) {
+                    c.mesh.userData.accent.rotation.y = time * 2.2;
+                }
+            }
+
+            // Floating 3D Hearts when petting Chao!
+            for (let i = hearts.length - 1; i >= 0; i--) {
+                const h = hearts[i];
+                h.life -= dt;
+                h.mesh.position.y += dt * 2.4;
+                h.mesh.rotation.y += dt * 4;
+                h.mesh.scale.setScalar(Math.max(0.01, h.life));
+                if (h.life <= 0) {
+                    root.remove(h.mesh);
+                    hearts.splice(i, 1);
                 }
             }
         }

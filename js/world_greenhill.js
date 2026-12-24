@@ -874,53 +874,7 @@ export function buildGreenHillWorld(scene, textures) {
         root.add(cg);
     }
 
-    // 5. THREE GIANT TRAVERSABLE 3D GREEN HILL LOOP-DE-LOOPS (North, Far North Mega, South Coastal!)
-    const loopSpecs = [
-        { cx: 0, cz: -95,  r: 22, width: 11, lateralShift: 12, dirZ: -1 }, // Loop #1: Spawn Speedway North
-        { cx: 0, cz: -325, r: 26, width: 12, lateralShift: 14, dirZ: -1 }, // Loop #2: Far North Mega Loop
-        { cx: 0, cz: 235,  r: 23, width: 11, lateralShift: 12, dirZ: 1 }   // Loop #3: South Coastal Speedway Loop
-    ];
-    const loops = [];
-    const loopTrackMat = new THREE.MeshStandardMaterial({
-        map: textures.checkerSoil,
-        roughness: 0.72,
-        side: THREE.DoubleSide
-    });
-    const loopTrimMat = new THREE.MeshStandardMaterial({ color: 0x22C55E });
-    textures.checkerSoil.repeat.set(1, 1);
-
-    for (const spec of loopSpecs) {
-        const baseY = getGreenHillHeight(spec.cx, spec.cz);
-        const ld = { ...spec, cy: baseY + spec.r };
-        loops.push(ld);
-
-        const loopSegs = 40;
-        for (let i = 0; i < loopSegs; i++) {
-            const t0 = i / loopSegs;
-            const t1 = (i + 1) / loopSegs;
-            const a0 = -Math.PI * 0.5 + t0 * Math.PI * 2;
-            const a1 = -Math.PI * 0.5 + t1 * Math.PI * 2;
-            const midA = (a0 + a1) * 0.5;
-            const segLen = (2 * Math.PI * ld.r) / loopSegs + 0.45;
-            const slab = new THREE.Mesh(new THREE.BoxGeometry(ld.width, 1.4, segLen), loopTrackMat);
-            const y = ld.cy + Math.sin(midA) * ld.r;
-            const z = ld.cz + Math.cos(midA) * ld.r * ld.dirZ;
-            const x = ld.cx + (t0 - 0.5) * ld.lateralShift;
-            slab.position.set(x, y, z);
-            slab.rotation.x = (midA + Math.PI * 0.5) * (-ld.dirZ);
-            slab.castShadow = true;
-            slab.receiveShadow = true;
-            root.add(slab);
-
-            const trim = new THREE.Mesh(new THREE.BoxGeometry(ld.width + 0.8, 0.55, segLen), loopTrimMat);
-            trim.position.set(x, y - Math.sin(midA) * 0.7, z - Math.cos(midA) * 0.7 * ld.dirZ);
-            trim.rotation.x = (midA + Math.PI * 0.5) * (-ld.dirZ);
-            root.add(trim);
-        }
-    }
-    const loopData = loops[0];
-
-    // 5B. 6 Scenic Iconic Green Hill Checkerboard Stone Arches framing exploration routes!
+    // 5. 6 Scenic Iconic Green Hill Checkerboard Stone Arches framing exploration routes!
     const archSpecs = [
         { x: 215,  z: -85,  rotY: 0.4,  r: 18 }, // Gateway to East Mega Half-Pipe
         { x: -225, z: -95,  rotY: -0.3, r: 19 }, // Gateway to West Towering Mesa
@@ -1084,21 +1038,10 @@ export function buildGreenHillWorld(scene, textures) {
         rings.push({ x, y, z, mesh, collected: false, respawnTimer: 0 });
     }
 
-    // Opening line straight into Loop #1
-    for (let i = 0; i < 14; i++) {
-        const z = -12 - i * 4.5;
+    // Opening sweeping ring ribbon straight down the North Speedway!
+    for (let i = 0; i < 22; i++) {
+        const z = -12 - i * 5.2;
         addRing(0, getGreenHillHeight(0, z) + 1.8, z);
-    }
-    // 360° Ring trails inside all THREE Giant 3D Loops!
-    for (const ld of loops) {
-        for (let i = 0; i < 14; i++) {
-            const t = i / 14;
-            const a = -Math.PI * 0.5 + t * Math.PI * 2;
-            const rx = ld.cx + (t - 0.5) * ld.lateralShift;
-            const ry = ld.cy + Math.sin(a) * (ld.r - 2.3);
-            const rz = ld.cz + Math.cos(a) * (ld.r - 2.3) * ld.dirZ;
-            addRing(rx, ry, rz);
-        }
     }
     // North Speedway ribbon (Loop #1 -> Loop #2 -> Far North Summit)
     for (let i = 0; i < 24; i++) {
@@ -1409,8 +1352,6 @@ export function buildGreenHillWorld(scene, textures) {
     return {
         root,
         ocean,
-        loopData,
-        loops,
         platforms,
         dashPads,
         springs,
