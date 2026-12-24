@@ -344,7 +344,7 @@ export function buildGreenHillWorld(scene, textures) {
                 vec3 baseCol = mix(grassCol, cliffCol, cliffMix);
                 baseCol = mix(baseCol, vec3(0.06, 0.48, 0.14), rimBand * 0.62);
 
-                float sandMix = 1.0 - smoothstep(-4.4, -2.2, vWPos.y);
+                float sandMix = 1.0 - smoothstep(-5.4, -3.7, vWPos.y);
                 diffuseColor.rgb *= mix(baseCol, sandCol, sandMix);`
             );
     };

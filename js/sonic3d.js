@@ -153,7 +153,7 @@ export function createSonicModel() {
     ballCore.castShadow = true;
     spinBall.add(ballCore);
 
-    // Soft additive volumetric blue energy aura (transparent center, luminous cyan-blue rim!)
+    // Tight hugging electric-blue energy sheath (feathers smoothly to 0 at outer edge — NO bubble outline!)
     const auraUniforms = {
         uTime: { value: 0 },
         uBoost: { value: 0 }
@@ -178,15 +178,15 @@ export function createSonicModel() {
             void main() {
                 vec3 N = normalize(vNormal);
                 vec3 V = normalize(vViewPos);
-                float ndv = abs(dot(N, V));
-                // Peaks softly around the ball's edge, fades to 0 at center and outer boundary
-                float rim = smoothstep(0.05, 0.52, ndv) * pow(1.0 - ndv, 2.4) * 2.8;
-                float pulse = 0.90 + 0.10 * sin(uTime * 22.0);
-                vec3 innerBlue = vec3(0.12, 0.52, 1.0);
-                vec3 outerCyan = vec3(0.45, 0.88, 1.0);
-                vec3 col = mix(innerBlue, outerCyan, pow(1.0 - ndv, 1.4));
-                float alpha = clamp(rim * (0.68 + uBoost * 0.35) * pulse, 0.0, 0.85);
-                gl_FragColor = vec4(col * (1.15 + uBoost * 0.4), alpha);
+                float ndv = clamp(dot(N, V), 0.0, 1.0);
+                // Smooth Gaussian-like radial falloff: brightest hugging the ball, feathers seamlessly to 0 at edge!
+                float glow = pow(ndv, 2.2);
+                float pulse = 0.92 + 0.08 * sin(uTime * 24.0);
+                vec3 innerCyan = vec3(0.28, 0.78, 1.0);
+                vec3 outerBlue = vec3(0.06, 0.36, 0.98);
+                vec3 col = mix(outerBlue, innerCyan, pow(ndv, 1.2));
+                float alpha = clamp(glow * (0.48 + uBoost * 0.28) * pulse, 0.0, 0.72);
+                gl_FragColor = vec4(col * (1.25 + uBoost * 0.45), alpha);
             }
         `,
         transparent: true,
@@ -194,10 +194,10 @@ export function createSonicModel() {
         depthWrite: false,
         side: THREE.FrontSide
     });
-    const outerAura = new THREE.Mesh(new THREE.SphereGeometry(1.24, 24, 18), auraMat);
+    const outerAura = new THREE.Mesh(new THREE.SphereGeometry(1.18, 24, 18), auraMat);
     spinBall.add(outerAura);
 
-    // Subtle soft outer atmospheric glow halo
+    // Wide soft atmospheric blue radiance feathering out cleanly
     const softHaloMat = new THREE.ShaderMaterial({
         uniforms: auraUniforms,
         vertexShader: `
@@ -217,8 +217,9 @@ export function createSonicModel() {
             void main() {
                 vec3 N = normalize(vNormal);
                 vec3 V = normalize(vViewPos);
-                float intensity = pow(max(0.0, dot(N, V)), 3.2);
-                vec3 col = vec3(0.15, 0.62, 1.0);
+                float ndv = clamp(dot(N, V), 0.0, 1.0);
+                float intensity = pow(ndv, 3.6);
+                vec3 col = vec3(0.10, 0.52, 1.0);
                 gl_FragColor = vec4(col, intensity * (0.28 + uBoost * 0.22));
             }
         `,
@@ -227,7 +228,7 @@ export function createSonicModel() {
         depthWrite: false,
         side: THREE.FrontSide
     });
-    const softHalo = new THREE.Mesh(new THREE.SphereGeometry(1.52, 20, 14), softHaloMat);
+    const softHalo = new THREE.Mesh(new THREE.SphereGeometry(1.50, 20, 14), softHaloMat);
     spinBall.add(softHalo);
     root.add(spinBall);
 
