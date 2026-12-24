@@ -88,35 +88,147 @@ export function createSonicModel() {
         }
     );
 
-    // --- GLOWING 3D SPINBALL (Jump / Roll / Spin Dash / Homing Attack) ---
+    // --- SONIC FRONTIERS / HEROES GLOWING 3D SPINBALL ---
+    // Motion-blurred cobalt quill core + smooth volumetric additive blue Fresnel aura!
     const spinBall = new THREE.Group();
-    spinBall.position.set(0, 1.15, 0);
+    spinBall.position.set(0, 1.08, 0);
     spinBall.visible = false;
 
-    const ballCore = new THREE.Mesh(
-        new THREE.SphereGeometry(0.96, 22, 18),
-        new THREE.MeshStandardMaterial({
-            color: 0x1D5BFF,
-            emissive: 0x0A2488,
-            roughness: 0.25,
-            metalness: 0.1
-        })
-    );
+    const coreUniforms = {
+        uTime: { value: 0 },
+        uBoost: { value: 0 }
+    };
+    const coreMat = new THREE.ShaderMaterial({
+        uniforms: coreUniforms,
+        vertexShader: `
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+            varying vec3 vLocalPos;
+            void main() {
+                vLocalPos = position;
+                vNormal = normalize(normalMatrix * normal);
+                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                vViewPos = -mvPos.xyz;
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `,
+        fragmentShader: `
+            uniform float uTime;
+            uniform float uBoost;
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+            varying vec3 vLocalPos;
+            void main() {
+                vec3 N = normalize(vNormal);
+                vec3 V = normalize(vViewPos);
+                float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.2);
+
+                // Fast radial motion-blur bands around the X spin axis (spinning Sonic quills!)
+                float ang = atan(vLocalPos.y, vLocalPos.z);
+                float band1 = sin(ang * 5.0 - uTime * 28.0) * 0.5 + 0.5;
+                float band2 = sin(ang * 10.0 + vLocalPos.x * 5.5 - uTime * 42.0) * 0.5 + 0.5;
+                float equator = 1.0 - smoothstep(0.0, 0.88, abs(vLocalPos.x));
+                float streak = mix(band1, band2, 0.45) * (0.45 + 0.55 * equator);
+
+                // Deep royal Sonic blue core -> bright cobalt -> electric cyan highlights
+                vec3 deepBlue = vec3(0.03, 0.12, 0.52);
+                vec3 sonicBlue = vec3(0.10, 0.38, 0.98);
+                vec3 cyanGlow = vec3(0.32, 0.80, 1.0);
+                vec3 whiteHot = vec3(0.82, 0.96, 1.0);
+
+                vec3 col = mix(deepBlue, sonicBlue, 0.35 + streak * 0.65);
+                // Specular top-sun sheen for realistic 3D ball volume
+                vec3 L = normalize(vec3(0.45, 0.8, 0.45));
+                float spec = pow(max(dot(reflect(-L, N), V), 0.0), 18.0);
+                col += cyanGlow * (fresnel * (0.95 + uBoost * 0.55) + spec * 0.45);
+                col += whiteHot * pow(fresnel, 4.0) * (0.55 + uBoost * 0.45);
+
+                gl_FragColor = vec4(col, 0.96);
+            }
+        `,
+        transparent: true
+    });
+    const ballCore = new THREE.Mesh(new THREE.SphereGeometry(0.86, 28, 22), coreMat);
+    ballCore.scale.set(0.92, 1.02, 1.02);
     ballCore.castShadow = true;
     spinBall.add(ballCore);
 
-    const streakMat = new THREE.MeshBasicMaterial({ color: 0x7DD3FC, transparent: true, opacity: 0.88 });
-    for (let i = 0; i < 3; i++) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.065, 8, 24), streakMat);
-        ring.rotation.y = (i / 3) * Math.PI;
-        ring.rotation.x = i * 0.35;
-        spinBall.add(ring);
-    }
-    const outerAura = new THREE.Mesh(
-        new THREE.SphereGeometry(1.18, 16, 12),
-        new THREE.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.26, side: THREE.BackSide })
-    );
+    // Soft additive volumetric blue energy aura (transparent center, luminous cyan-blue rim!)
+    const auraUniforms = {
+        uTime: { value: 0 },
+        uBoost: { value: 0 }
+    };
+    const auraMat = new THREE.ShaderMaterial({
+        uniforms: auraUniforms,
+        vertexShader: `
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+            void main() {
+                vNormal = normalize(normalMatrix * normal);
+                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                vViewPos = -mvPos.xyz;
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `,
+        fragmentShader: `
+            uniform float uTime;
+            uniform float uBoost;
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+            void main() {
+                vec3 N = normalize(vNormal);
+                vec3 V = normalize(vViewPos);
+                float ndv = abs(dot(N, V));
+                // Peaks softly around the ball's edge, fades to 0 at center and outer boundary
+                float rim = smoothstep(0.05, 0.52, ndv) * pow(1.0 - ndv, 2.4) * 2.8;
+                float pulse = 0.90 + 0.10 * sin(uTime * 22.0);
+                vec3 innerBlue = vec3(0.12, 0.52, 1.0);
+                vec3 outerCyan = vec3(0.45, 0.88, 1.0);
+                vec3 col = mix(innerBlue, outerCyan, pow(1.0 - ndv, 1.4));
+                float alpha = clamp(rim * (0.68 + uBoost * 0.35) * pulse, 0.0, 0.85);
+                gl_FragColor = vec4(col * (1.15 + uBoost * 0.4), alpha);
+            }
+        `,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.FrontSide
+    });
+    const outerAura = new THREE.Mesh(new THREE.SphereGeometry(1.24, 24, 18), auraMat);
     spinBall.add(outerAura);
+
+    // Subtle soft outer atmospheric glow halo
+    const softHaloMat = new THREE.ShaderMaterial({
+        uniforms: auraUniforms,
+        vertexShader: `
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+            void main() {
+                vNormal = normalize(normalMatrix * normal);
+                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                vViewPos = -mvPos.xyz;
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `,
+        fragmentShader: `
+            uniform float uBoost;
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+            void main() {
+                vec3 N = normalize(vNormal);
+                vec3 V = normalize(vViewPos);
+                float intensity = pow(max(0.0, dot(N, V)), 3.2);
+                vec3 col = vec3(0.15, 0.62, 1.0);
+                gl_FragColor = vec4(col, intensity * (0.28 + uBoost * 0.22));
+            }
+        `,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.FrontSide
+    });
+    const softHalo = new THREE.Mesh(new THREE.SphereGeometry(1.52, 20, 14), softHaloMat);
+    spinBall.add(softHalo);
     root.add(spinBall);
 
     // Soft ground contact shadow disc (complements directional shadow map)
@@ -140,9 +252,16 @@ export function createSonicModel() {
             spinBall.visible = showBall;
 
             if (showBall) {
-                const spinRate = state.spindash ? 28 + state.spindashCharge * 5 : Math.max(15, spd * 0.65);
-                spinBall.rotation.x += dt * spinRate;
-                outerAura.scale.setScalar(state.homingActive ? 1.28 + Math.sin(time * 40) * 0.08 : 1.0);
+                const spinRate = state.spindash ? 24 + state.spindashCharge * 4 : Math.max(14, spd * 0.45);
+                ballCore.rotation.x += dt * spinRate;
+                coreUniforms.uTime.value = time;
+                auraUniforms.uTime.value = time;
+                const boostAmt = state.homingActive ? 1.0 : state.spindash ? 0.65 : 0.2;
+                coreUniforms.uBoost.value = boostAmt;
+                auraUniforms.uBoost.value = boostAmt;
+                const s = state.homingActive ? 1.15 + Math.sin(time * 36) * 0.05 : 1.0;
+                outerAura.scale.setScalar(s);
+                softHalo.scale.setScalar(s);
                 return;
             }
 
@@ -155,12 +274,12 @@ export function createSonicModel() {
                     } else if (actions['FallDown-loop']) {
                         playAnim('FallDown-loop', 1.1, 0.1);
                     }
-                } else if (spd > 31 && actions['Boost-loop']) {
-                    playAnim('Boost-loop', 1.15 + (spd - 31) * 0.022, 0.12);
-                } else if (spd > 14 && actions['Run-loop']) {
-                    playAnim('Run-loop', 0.95 + (spd - 14) * 0.032, 0.12);
+                } else if (spd > 44 && actions['Boost-loop']) {
+                    playAnim('Boost-loop', 1.15 + (spd - 44) * 0.018, 0.12);
+                } else if (spd > 18 && actions['Run-loop']) {
+                    playAnim('Run-loop', 0.95 + (spd - 18) * 0.024, 0.12);
                 } else if (spd > 1.2 && actions['Jog-loop']) {
-                    playAnim('Jog-loop', 0.85 + spd * 0.06, 0.14);
+                    playAnim('Jog-loop', 0.9 + spd * 0.055, 0.14);
                 } else {
                     playAnim('Idle-loop', 1.0, 0.18);
                 }
@@ -171,7 +290,7 @@ export function createSonicModel() {
             if (spd > 1.5 && state.grounded) {
                 modelWrap.rotation.z = THREE.MathUtils.lerp(
                     modelWrap.rotation.z,
-                    THREE.MathUtils.clamp(-state.turnRate * 0.18, -0.38, 0.38),
+                    THREE.MathUtils.clamp(-state.turnRate * 0.16, -0.38, 0.38),
                     Math.min(1, dt * 10)
                 );
             } else {
