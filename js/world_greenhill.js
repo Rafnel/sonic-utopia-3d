@@ -734,36 +734,66 @@ export function buildGreenHillWorld(scene, textures) {
     }
     updateGrassChunks(0, 12);
 
-    // 2C. Instanced Lush Tropical Bushes (420), Mossy Island Rocks (240), & Wildflowers (900) — just 3 draw calls!
-    const bushGeo = new THREE.IcosahedronGeometry(1.35, 1);
-    bushGeo.scale(1.25, 0.78, 1.25);
-    bushGeo.translate(0, 0.78, 0);
-    const bushMat = new THREE.MeshStandardMaterial({ color: 0x35C947, roughness: 0.78 });
-    const bushCount = 420;
-    const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
-    bushInst.castShadow = true;
-    bushInst.receiveShadow = true;
+    // 2C. Authentic CC0 3D GLB Nature Props (GPU-Instanced: Bushes, Berry Bushes, Ferns, Sculpted Rocks & 3D Flowers!)
+    const natureLoader = new GLTFLoader();
+    const nDummy = new THREE.Object3D();
+    function spawnInstancedNature(url, targetHeight, placements, castShadow = true) {
+        if (!placements.length) return;
+        natureLoader.load(url, (gltf) => {
+            gltf.scene.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(gltf.scene);
+            const size = new THREE.Vector3();
+            const center = new THREE.Vector3();
+            box.getSize(size);
+            box.getCenter(center);
+            const s = targetHeight / Math.max(0.0001, size.y);
+            const normMat = new THREE.Matrix4()
+                .makeScale(s, s, s)
+                .multiply(new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z));
 
-    const rockGeo = new THREE.DodecahedronGeometry(1.45, 0);
-    rockGeo.scale(1.3, 0.72, 1.15);
-    rockGeo.translate(0, 0.52, 0);
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x8C7E70, roughness: 0.92 });
-    const rockCount = 240;
-    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
-    rockInst.castShadow = true;
-    rockInst.receiveShadow = true;
+            gltf.scene.traverse((child) => {
+                if (!child.isMesh || !child.geometry) return;
+                const geo = child.geometry.clone();
+                const bakeMat = new THREE.Matrix4().multiplyMatrices(normMat, child.matrixWorld);
+                geo.applyMatrix4(bakeMat);
+                geo.computeVertexNormals();
 
-    const flowerGeo = new THREE.DodecahedronGeometry(0.32, 0);
-    flowerGeo.translate(0, 0.55, 0);
-    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.48 });
-    const flowerCount = 900;
-    const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+                const srcMat = Array.isArray(child.material) ? child.material[0] : child.material;
+                const mat = srcMat ? srcMat.clone() : new THREE.MeshStandardMaterial({ color: 0x30C842 });
+                const mName = (mat.name || '').toLowerCase();
+                mat.roughness = mName.includes('rock') ? 0.88 : 0.72;
+                mat.metalness = 0.02;
+                if (mName.includes('green') && !mName.includes('dark')) {
+                    mat.color.setHex(0x32C844);
+                } else if (mName.includes('darkgreen')) {
+                    mat.color.setHex(0x1A8C30);
+                } else if (mName.includes('wood')) {
+                    mat.color.setHex(0x8E5830);
+                } else if (mName.includes('berry')) {
+                    mat.color.setHex(0xF43F5E);
+                } else if (mName.includes('rock')) {
+                    mat.color.setHex(0x8C8276);
+                }
 
-    const dummy = new THREE.Object3D();
-    const tmpCol = new THREE.Color();
-    const flowerPalette = [0xFEF08A, 0xFFFFFF, 0x7DD3FC, 0xFDE047, 0xFDA4AF, 0xFBBF24];
-    let bIdx = 0, rIdx = 0, fIdx = 0;
-    for (let i = 0; i < 3600 && (bIdx < bushCount || rIdx < rockCount || fIdx < flowerCount); i++) {
+                const inst = new THREE.InstancedMesh(geo, mat, placements.length);
+                inst.castShadow = castShadow;
+                inst.receiveShadow = true;
+                for (let i = 0; i < placements.length; i++) {
+                    const p = placements[i];
+                    nDummy.position.set(p.x, p.y, p.z);
+                    nDummy.rotation.set(p.rx || 0, p.ry || 0, p.rz || 0);
+                    nDummy.scale.set(p.sx ?? p.s, p.sy ?? p.s, p.sz ?? p.s);
+                    nDummy.updateMatrix();
+                    inst.setMatrixAt(i, nDummy.matrix);
+                }
+                inst.instanceMatrix.needsUpdate = true;
+                root.add(inst);
+            });
+        });
+    }
+
+    const bush1List = [], bushBerryList = [], fernList = [], rock1List = [], rock2List = [], flowerList = [];
+    for (let i = 0; i < 3600; i++) {
         const ang = i * 2.39996;
         const rad = 16 + Math.pow(i / 3600, 0.62) * (WORLD_RADIUS - 72);
         const gx = Math.cos(ang) * rad;
@@ -774,48 +804,30 @@ export function buildGreenHillWorld(scene, textures) {
         const n = getGreenHillNormal(gx, gz);
         if (n.y < 0.87) continue;
 
-        if (bIdx < bushCount && i % 7 === 0) {
-            dummy.position.set(gx, gy - 0.15, gz);
-            dummy.rotation.set(0, i * 1.1, 0);
-            const s = 0.8 + (i % 5) * 0.25;
-            dummy.scale.set(s, s * (0.85 + (i % 3) * 0.12), s);
-            dummy.updateMatrix();
-            bushInst.setMatrixAt(bIdx, dummy.matrix);
-            tmpCol.setHSL(0.32 + (i % 5) * 0.012, 0.68, 0.36 + (i % 4) * 0.05);
-            bushInst.setColorAt(bIdx, tmpCol);
-            bIdx++;
-        } else if (rIdx < rockCount && i % 11 === 2) {
-            dummy.position.set(gx, gy - 0.25, gz);
-            dummy.rotation.set((i % 3) * 0.2, i * 1.3, (i % 4) * 0.15);
-            const s = 0.75 + (i % 5) * 0.32;
-            dummy.scale.setScalar(s);
-            dummy.updateMatrix();
-            rockInst.setMatrixAt(rIdx, dummy.matrix);
-            tmpCol.setHSL(0.08 + (i % 4) * 0.01, 0.14, 0.42 + (i % 4) * 0.05);
-            rockInst.setColorAt(rIdx, tmpCol);
-            rIdx++;
-        } else if (fIdx < flowerCount && i % 3 === 1) {
-            dummy.position.set(gx, gy - 0.04, gz);
-            dummy.rotation.set(0, i * 0.8, 0);
-            const s = 0.78 + (i % 4) * 0.2;
-            dummy.scale.setScalar(s);
-            dummy.updateMatrix();
-            flowerInst.setMatrixAt(fIdx, dummy.matrix);
-            tmpCol.setHex(flowerPalette[fIdx % flowerPalette.length]);
-            flowerInst.setColorAt(fIdx, tmpCol);
-            fIdx++;
+        if (i % 9 === 0 && bush1List.length + bushBerryList.length < 340) {
+            const s = 0.8 + (i % 5) * 0.16;
+            const entry = { x: gx, y: gy - 0.18, z: gz, ry: i * 1.1, s };
+            if (i % 2 === 0) bush1List.push(entry);
+            else bushBerryList.push(entry);
+        } else if (i % 13 === 4 && fernList.length < 220) {
+            const s = 0.85 + (i % 4) * 0.18;
+            fernList.push({ x: gx, y: gy - 0.12, z: gz, ry: i * 1.7, s });
+        } else if (i % 11 === 2 && rock1List.length + rock2List.length < 220) {
+            const s = 0.75 + (i % 5) * 0.24;
+            const entry = { x: gx, y: gy - 0.28, z: gz, rx: (i % 3) * 0.08, ry: i * 1.3, rz: (i % 4) * 0.06, s };
+            if (i % 2 === 0) rock1List.push(entry);
+            else rock2List.push(entry);
+        } else if (i % 5 === 1 && flowerList.length < 480) {
+            const s = 0.85 + (i % 4) * 0.18;
+            flowerList.push({ x: gx, y: gy - 0.08, z: gz, ry: i * 0.8, s });
         }
     }
-    bushInst.count = bIdx;
-    rockInst.count = rIdx;
-    flowerInst.count = fIdx;
-    bushInst.instanceMatrix.needsUpdate = true;
-    if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true;
-    rockInst.instanceMatrix.needsUpdate = true;
-    if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
-    flowerInst.instanceMatrix.needsUpdate = true;
-    if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
-    root.add(bushInst, rockInst, flowerInst);
+    spawnInstancedNature('./assets/nature/Bush_1.glb', 2.7, bush1List, true);
+    spawnInstancedNature('./assets/nature/BushBerries_1.glb', 2.8, bushBerryList, true);
+    spawnInstancedNature('./assets/nature/Plant_3.glb', 2.0, fernList, false);
+    spawnInstancedNature('./assets/nature/Rock_1.glb', 2.4, rock1List, true);
+    spawnInstancedNature('./assets/nature/Rock_2.glb', 2.6, rock2List, true);
+    spawnInstancedNature('./assets/nature/Flowers.glb', 1.15, flowerList, false);
 
     // 3. 100% Procedural Multi-Octave GLSL Tropical Ocean (swells, caustics, Fresnel sky, sun glints & surf foam!)
     const oceanUniforms = {
@@ -1334,7 +1346,7 @@ export function buildGreenHillWorld(scene, textures) {
         });
     }
 
-    // 11. 145 Iconic Feathered Green Hill Palm Trees & Sunflowers across the entire island!
+    // 11. 145 Authentic 3D GLB Tropical Palm Trees & Sunflowers across the entire island!
     const palmCoords = [
         // Classic spawn & inner valley
         [-22, 16], [24, 14], [-30, -14], [30, -10], [-52, 8], [55, 16],
@@ -1349,16 +1361,17 @@ export function buildGreenHillWorld(scene, textures) {
         if (Math.abs(px) < 22 && pz < 290 && pz > -385) continue;
         palmCoords.push([px, pz]);
     }
+    const palm1List = [], palm2List = [];
     for (let i = 0; i < palmCoords.length; i++) {
         const [px, pz] = palmCoords[i];
         const py = getGreenHillHeight(px, pz);
         if (py < -2.2) continue;
         const n = getGreenHillNormal(px, pz);
         if (n.y < 0.85) continue;
-        const palm = createPalmTree(textures, 1.1 + (i % 3) * 0.3);
-        palm.position.set(px, py - 0.35, pz);
-        palm.rotation.y = i * 1.1;
-        root.add(palm);
+        const s = 0.88 + (i % 4) * 0.14;
+        const entry = { x: px, y: py - 0.45, z: pz, ry: i * 1.1, s };
+        if (i % 2 === 0) palm1List.push(entry);
+        else palm2List.push(entry);
 
         if (i % 3 === 0) {
             const fl = createSunflower(0.95 + (i % 2) * 0.25);
@@ -1369,8 +1382,11 @@ export function buildGreenHillWorld(scene, textures) {
             root.add(fl);
         }
     }
+    spawnInstancedNature('./assets/nature/PalmTree_1.glb', 17.5, palm1List, true);
+    spawnInstancedNature('./assets/nature/PalmTree_2.glb', 16.5, palm2List, true);
 
-    // 11B. 125 Lush Broadleaf Tropical Island Trees forming rich hillside forest groves!
+    // 11B. 125 Authentic 3D GLB Broadleaf Island Trees forming rich hillside forest groves!
+    const tree1List = [], tree2List = [];
     for (let i = 0; i < 125; i++) {
         const ang = i * 2.39996 + 0.55;
         const rad = 26 + Math.pow(i / 125, 0.62) * (WORLD_RADIUS - 115);
@@ -1381,11 +1397,13 @@ export function buildGreenHillWorld(scene, textures) {
         if (ty < 0.2) continue;
         const n = getGreenHillNormal(tx, tz);
         if (n.y < 0.87) continue;
-        const tree = createIslandTree(textures, 1.0 + (i % 4) * 0.24);
-        tree.position.set(tx, ty - 0.35, tz);
-        tree.rotation.y = i * 1.4;
-        root.add(tree);
+        const s = 0.85 + (i % 4) * 0.16;
+        const entry = { x: tx, y: ty - 0.45, z: tz, ry: i * 1.4, s };
+        if (i % 2 === 0) tree1List.push(entry);
+        else tree2List.push(entry);
     }
+    spawnInstancedNature('./assets/nature/CommonTree_1.glb', 14.0, tree1List, true);
+    spawnInstancedNature('./assets/nature/CommonTree_2.glb', 13.5, tree2List, true);
 
     // 12. Ornate SA2-Style CHAO GARDEN WARP ARCHWAY right beside spawn at (18, groundY, 10)
     const portalPos = new THREE.Vector3(18, getGreenHillHeight(18, 10), 10);
