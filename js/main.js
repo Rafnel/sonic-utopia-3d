@@ -29,7 +29,7 @@ const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.56;
 pmremGenerator.dispose();
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 5200);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.25, 9600);
 
 // PS4+ HDR Post-Processing Composer (4x MSAA HalfFloat target + selective UnrealBloom + ACES OutputPass!)
 const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
@@ -1426,9 +1426,9 @@ function bakeWorldMapBase() {
             const wx = ((px / (size - 1)) * 2 - 1) * span;
             const r = Math.hypot(wx, wz);
             const idx = (py * size + px) * 4;
-            if (r > WORLD_RADIUS - 35) {
+            if (r > WORLD_RADIUS - 60) {
                 // Surrounding sapphire ocean + coastal turquoise rim
-                const coast = Math.max(0, 1 - (r - (WORLD_RADIUS - 35)) / 120);
+                const coast = Math.max(0, 1 - (r - (WORLD_RADIUS - 60)) / 240);
                 data[idx]     = Math.round(14 + coast * 35);
                 data[idx + 1] = Math.round(78 + coast * 110);
                 data[idx + 2] = Math.round(168 + coast * 65);
@@ -1436,23 +1436,23 @@ function bakeWorldMapBase() {
             } else {
                 const h = greenHill.getHeight(wx, wz);
                 const w = getBiomeWeights(wx, wz);
-                const shade = 0.72 + Math.min(0.45, Math.max(0, h / 95));
-                // Contour line accent every 18 units of elevation
-                const contour = Math.abs((h % 18) - 9) < 0.7 ? 0.90 : 1.0;
+                const shade = 0.72 + Math.min(0.45, Math.max(0, h / 135));
+                // Contour line accent every 22 units of elevation
+                const contour = Math.abs((h % 22) - 11) < 0.8 ? 0.90 : 1.0;
 
-                let cr = 46 * w.grass + 48 * w.lava + 228 * w.snow + 28 * w.jungle;
-                let cg = 178 * w.grass + 28 * w.lava + 240 * w.snow + 126 * w.jungle;
+                let cr = 46 * w.grass + 56 * w.lava + 228 * w.snow + 28 * w.jungle;
+                let cg = 178 * w.grass + 32 * w.lava + 240 * w.snow + 126 * w.jungle;
                 let cb = 62 * w.grass + 24 * w.lava + 252 * w.snow + 58 * w.jungle;
 
                 // Highlight Mount Magma glowing caldera & lavafalls in bright orange-gold!
-                const vDist = Math.hypot(wx - 760, wz + 40);
-                if (vDist < 42) {
+                const vDist = Math.hypot(wx - 1580, wz + 80);
+                if (vDist < 82) {
                     cr = 255; cg = 135; cb = 24;
-                } else if (vDist < 165 && (Math.abs(wx - 760) < 16 || Math.abs(wz + 40) < 16)) {
+                } else if (vDist < 330 && (Math.abs(wx - 1580) < 30 || Math.abs(wz + 80) < 30)) {
                     cr = 245; cg = 85; cb = 16;
                 }
                 // Beach coast ring
-                if (r > WORLD_RADIUS - 85) {
+                if (r > WORLD_RADIUS - 135) {
                     cr = 232; cg = 206; cb = 136;
                 }
                 data[idx]     = Math.min(255, Math.round(cr * shade * contour));
@@ -1543,9 +1543,8 @@ function populateMapPois() {
         btn.innerHTML = `<span>${poi.icon} ${poi.name}</span><span class="map-poi-dist">${dist}m</span>`;
         btn.addEventListener('click', () => {
             if (currentMode !== 'greenhill') return;
-            const ty = greenHill.getHeight(poi.x, poi.z);
-            // Offset slightly outside Mount Magma caldera rim so Sonic lands safely with a panoramic view!
-            const tx = poi.id === 'volcano' ? poi.x - 135 : poi.x;
+            // Offset slightly outside Mount Magma caldera rim so Sonic lands safely facing the giant lavafall & burnt grass!
+            const tx = poi.id === 'volcano' ? poi.x - 285 : poi.x;
             const tz = poi.id === 'volcano' ? poi.z : poi.z + 10;
             player.pos.set(tx, greenHill.getHeight(tx, tz) + 1.5, tz);
             player.vel.set(0, 0, 0);
