@@ -1388,11 +1388,17 @@ document.getElementById('btn-mute').addEventListener('click', (e) => {
     const muted = audio.toggleMute();
     e.currentTarget.textContent = muted ? '🔇' : '🔊';
 });
-document.getElementById('btn-start').addEventListener('click', () => {
+let audioUnlocked = false;
+function unlockAudioOnce() {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
     audio.init();
-    document.getElementById('title-overlay').classList.add('hidden');
-    audio.startBgm('greenhill');
-});
+    audio.startBgm(currentMode);
+    window.removeEventListener('pointerdown', unlockAudioOnce);
+    window.removeEventListener('keydown', unlockAudioOnce);
+}
+window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+window.addEventListener('keydown', unlockAudioOnce);
 
 // ============================================================================
 // RESIZE & 60HZ FIXED-TIMESTEP MAIN LOOP
