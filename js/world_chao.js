@@ -383,58 +383,255 @@ export function buildChaoGardenWorld(scene, textures) {
     terrain.receiveShadow = true;
     root.add(terrain);
 
-    // 2. Sparkling Turquoise SA2 Chao Swimming Pond
-    const pondWater = new THREE.Mesh(
-        new THREE.CircleGeometry(15.5, 36),
-        new THREE.MeshStandardMaterial({
-            map: textures.water,
-            color: 0x38BDF8,
-            transparent: true,
-            opacity: 0.84,
-            roughness: 0.14,
-            metalness: 0.12
-        })
-    );
+    // 2. Crystal-Clear Procedural GLSL SA2 Chao Swimming Pond (ripples, caustics, Fresnel sky, sun glints & foam!)
+    const pondGeo = new THREE.CircleGeometry(15.2, 56);
+    const pondUniforms = {
+        uTime: { value: 0 },
+        uSunDir: { value: new THREE.Vector3(45, 75, 35).normalize() }
+    };
+    const pondMat = new THREE.ShaderMaterial({
+        uniforms: pondUniforms,
+        vertexShader: `
+            uniform float uTime;
+            varying vec3 vWPos;
+            varying vec2 vLocal;
+            void main() {
+                vLocal = position.xy;
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                // Gentle physical water surface ripples
+                float rWf = length(wp.xz - vec2(0.0, -16.0));
+                float wave = sin(wp.x * 0.85 + uTime * 2.2) * 0.035
+                           + cos(wp.z * 0.95 - uTime * 1.9) * 0.035
+                           + sin(rWf * 2.4 - uTime * 6.0) * 0.045 * exp(-rWf * 0.16);
+                wp.y += wave;
+                vWPos = wp.xyz;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+        `,
+        fragmentShader: `
+            uniform float uTime;
+            uniform vec3 uSunDir;
+            varying vec3 vWPos;
+            varying vec2 vLocal;
+
+            // Smooth procedural value noise & caustic lattice (ZERO fake hand-drawn ovals!)
+            float hash(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+            float noise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(
+                    mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+                    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+                    u.y
+                );
+            }
+            float causticLayer(vec2 uv, float t) {
+                float n1 = noise(uv * 1.4 + vec2(t * 0.45, -t * 0.35));
+                float n2 = noise(uv * 2.1 - vec2(t * 0.38, t * 0.48) + n1 * 1.2);
+                float ridge = 1.0 - abs(n2 * 2.0 - 1.0);
+                return pow(ridge, 3.5);
+            }
+
+            void main() {
+                float distCenter = length(vLocal);
+                float edgeT = smoothstep(9.0, 15.0, distCenter);
+
+                // Analytical multi-wave normal for crisp sunlight & sky reflections
+                vec2 p = vWPos.xz;
+                float rWf = length(p - vec2(0.0, -16.0));
+                float nx = cos(p.x * 0.9 + uTime * 2.3) * 0.09
+                         + sin((p.x + p.y) * 1.5 - uTime * 2.8) * 0.06
+                         + (p.x / max(0.2, rWf)) * cos(rWf * 2.4 - uTime * 6.0) * 0.14 * exp(-rWf * 0.14);
+                float nz = -sin(p.y * 0.95 - uTime * 2.0) * 0.09
+                         + cos((p.x - p.y) * 1.4 + uTime * 2.5) * 0.06
+                         + ((p.y + 16.0) / max(0.2, rWf)) * cos(rWf * 2.4 - uTime * 6.0) * 0.14 * exp(-rWf * 0.14);
+                vec3 N = normalize(vec3(nx, 1.0, nz));
+                vec3 V = normalize(cameraPosition - vWPos);
+                float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+
+                // Crystal-clear shallow aquamarine -> rich deep tropical turquoise
+                vec3 shallowCol = vec3(0.24, 0.88, 0.94);
+                vec3 deepCol    = vec3(0.03, 0.46, 0.78);
+                vec3 skyRefl    = vec3(0.72, 0.94, 1.0);
+                vec3 col = mix(deepCol, shallowCol, edgeT * 0.85);
+
+                // Shimmering organic caustic light web
+                float c = causticLayer(p * 0.32, uTime) + causticLayer(p * 0.52 + 4.1, -uTime * 0.8) * 0.65;
+                col += vec3(0.32, 0.88, 0.96) * clamp(c * 0.55, 0.0, 0.75);
+
+                // Fresnel sky reflection + crisp golden sun sparkles
+                col = mix(col, skyRefl, fresnel * 0.58);
+                vec3 H = normalize(uSunDir + V);
+                float spec = pow(max(dot(N, H), 0.0), 110.0);
+                col += vec3(1.0, 0.99, 0.90) * spec * 1.75;
+
+                // Animated gentle white shoreline lapping foam + waterfall impact splash foam
+                float shoreWave = sin(distCenter * 2.8 - uTime * 2.6 + noise(p * 0.6) * 2.5) * 0.5 + 0.5;
+                float shoreFoam = smoothstep(12.2, 14.7, distCenter) * smoothstep(0.35, 0.85, shoreWave);
+                float wfSplash = exp(-rWf * 0.34) * (0.65 + 0.35 * sin(rWf * 3.2 - uTime * 7.5 + noise(p * 0.9) * 3.0));
+                float wfRings = exp(-rWf * 0.15) * pow(0.5 + 0.5 * sin(rWf * 2.2 - uTime * 5.8), 6.0) * 0.55;
+                float foam = clamp(shoreFoam * 0.72 + wfSplash * 0.95 + wfRings, 0.0, 1.0);
+                col = mix(col, vec3(0.95, 0.99, 1.0), foam);
+
+                // Translucent crystal water that feathers softly right at the sandy edge
+                float alpha = mix(0.86, 0.48, edgeT) + foam * 0.25;
+                alpha *= 1.0 - smoothstep(14.3, 15.2, distCenter);
+                gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+            }
+        `,
+        transparent: true,
+        depthWrite: false
+    });
+    const pondWater = new THREE.Mesh(pondGeo, pondMat);
     pondWater.rotation.x = -Math.PI / 2;
-    pondWater.position.set(0, 0.65, -7.5);
+    pondWater.position.set(0, 0.72, -7.5);
     root.add(pondWater);
 
-    // 3. Cascading Rocky Cliff Waterfall pouring DIRECTLY into the pond!
-    const cliffMat = new THREE.MeshStandardMaterial({ color: 0x9C6B49, roughness: 0.86 });
+    // 3. Sculpted Rocky Cliff Cove + Curved 3D GLSL Cascading Waterfall & Rising Mist!
+    const cliffMat = new THREE.MeshStandardMaterial({
+        map: textures.palmBark,
+        color: 0xA67B5B,
+        roughness: 0.9
+    });
     const rockCluster = new THREE.Group();
-    const mainCliff = new THREE.Mesh(new THREE.DodecahedronGeometry(9.5, 1), cliffMat);
+    const mainCliff = new THREE.Mesh(new THREE.DodecahedronGeometry(9.5, 2), cliffMat);
     mainCliff.scale.set(1.25, 1.35, 0.65);
     mainCliff.position.set(0, 6.2, -23.5);
-    const sideRockL = new THREE.Mesh(new THREE.DodecahedronGeometry(5.5, 1), cliffMat);
-    sideRockL.position.set(-7.5, 3.6, -21.5);
-    const sideRockR = new THREE.Mesh(new THREE.DodecahedronGeometry(5.5, 1), cliffMat);
-    sideRockR.position.set(7.5, 3.6, -21.5);
+    mainCliff.castShadow = true;
+    mainCliff.receiveShadow = true;
+    const sideRockL = new THREE.Mesh(new THREE.DodecahedronGeometry(5.5, 2), cliffMat);
+    sideRockL.position.set(-7.2, 3.6, -21.2);
+    sideRockL.castShadow = true;
+    const sideRockR = new THREE.Mesh(new THREE.DodecahedronGeometry(5.5, 2), cliffMat);
+    sideRockR.position.set(7.2, 3.6, -21.2);
+    sideRockR.castShadow = true;
     const mossCap = new THREE.Mesh(
-        new THREE.SphereGeometry(8.5, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
-        new THREE.MeshStandardMaterial({ color: 0x4ADE80, roughness: 0.7 })
+        new THREE.SphereGeometry(8.6, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        new THREE.MeshStandardMaterial({ map: textures.chaoGrass, color: 0x3FD650, roughness: 0.78 })
     );
     mossCap.scale.set(1.3, 0.55, 0.72);
     mossCap.position.set(0, 12.2, -23.2);
     rockCluster.add(mainCliff, sideRockL, sideRockR, mossCap);
     root.add(rockCluster);
 
-    const wfTex = textures.water.clone();
-    wfTex.needsUpdate = true;
-    wfTex.repeat.set(1, 2.2);
-    const waterfall = new THREE.Mesh(
-        new THREE.PlaneGeometry(5.8, 12.8),
-        new THREE.MeshBasicMaterial({ map: wfTex, color: 0xE0F7FF, transparent: true, opacity: 0.92, side: THREE.DoubleSide })
-    );
-    waterfall.position.set(0, 6.7, -16.6);
+    // Curved 3D parabolic waterfall arch pouring over the cliff lip into the pond!
+    const wfGeo = new THREE.PlaneGeometry(6.4, 13.2, 16, 28);
+    const wfPos = wfGeo.attributes.position;
+    for (let i = 0; i < wfPos.count; i++) {
+        const x = wfPos.getX(i);
+        const y = wfPos.getY(i);
+        const t = 1.0 - (y + 6.6) / 13.2; // 0 at top crest -> 1 at pond surface
+        // Parabolic water trajectory curving smoothly forward over the lip
+        const archZ = Math.pow(t, 0.62) * 3.1;
+        // Slight organic bow across width
+        const bowZ = (1.0 - Math.pow(x / 3.2, 2.0)) * 0.45;
+        wfPos.setXYZ(i, x * (0.86 + t * 0.22), y, archZ + bowZ);
+    }
+    wfGeo.computeVertexNormals();
+
+    const wfUniforms = { uTime: { value: 0 } };
+    const wfMat = new THREE.ShaderMaterial({
+        uniforms: wfUniforms,
+        vertexShader: `
+            varying vec2 vUv;
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+            void main() {
+                vUv = uv;
+                vNormal = normalize(normalMatrix * normal);
+                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                vViewPos = -mvPos.xyz;
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `,
+        fragmentShader: `
+            uniform float uTime;
+            varying vec2 vUv;
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+
+            float hash(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+            float noise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(
+                    mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+                    u.y
+                );
+            }
+
+            void main() {
+                // Rapidly rushing vertical water & aerated white foam ribbons!
+                vec2 uvFast = vec2(vUv.x * 7.5, vUv.y * 3.2 + uTime * 2.8);
+                vec2 uvSlow = vec2(vUv.x * 13.0, vUv.y * 5.0 + uTime * 4.1);
+                float streak1 = noise(uvFast);
+                float streak2 = noise(uvSlow + streak1 * 0.8);
+                float rush = smoothstep(0.28, 0.82, streak1 * 0.6 + streak2 * 0.55);
+
+                // Heavy frothy white foam at top lip and churning base
+                float topFoam = smoothstep(0.80, 0.98, vUv.y);
+                float baseFoam = 1.0 - smoothstep(0.0, 0.24, vUv.y);
+                float foam = clamp(rush * 0.68 + topFoam * 0.85 + baseFoam * 0.95, 0.0, 1.0);
+
+                // Luminous cyan-turquoise rushing water + sunlit Fresnel rim
+                vec3 N = normalize(vNormal);
+                vec3 V = normalize(vViewPos);
+                float fresnel = pow(1.0 - abs(dot(N, V)), 2.2);
+                vec3 waterCol = mix(vec3(0.08, 0.64, 0.90), vec3(0.38, 0.88, 0.98), streak1);
+                vec3 col = mix(waterCol, vec3(0.95, 0.99, 1.0), foam);
+                col += vec3(0.55, 0.92, 1.0) * fresnel * 0.35;
+
+                // Feathered organic left/right edges so there is ZERO hard rectangular border!
+                float edgeNoise = (streak2 - 0.5) * 0.14;
+                float edgeX = smoothstep(0.0, 0.18, vUv.x + edgeNoise) * smoothstep(1.0, 0.82, vUv.x + edgeNoise);
+                float edgeTop = 1.0 - smoothstep(0.94, 1.0, vUv.y);
+                float alpha = edgeX * edgeTop * (0.72 + foam * 0.26);
+
+                gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide
+    });
+    const waterfall = new THREE.Mesh(wfGeo, wfMat);
+    waterfall.position.set(0, 6.75, -18.8);
     root.add(waterfall);
 
-    const splashRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.4, 4.4, 22),
-        new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
-    );
-    splashRing.rotation.x = -Math.PI / 2;
-    splashRing.position.set(0, 0.74, -16.0);
-    root.add(splashRing);
+    // Soft rising 3D waterfall mist spray puffs at the pond impact!
+    const mistCanvas = document.createElement('canvas');
+    mistCanvas.width = 64;
+    mistCanvas.height = 64;
+    const mctx = mistCanvas.getContext('2d');
+    const mg = mctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    mg.addColorStop(0, 'rgba(240, 252, 255, 0.72)');
+    mg.addColorStop(0.5, 'rgba(185, 240, 255, 0.28)');
+    mg.addColorStop(1, 'rgba(185, 240, 255, 0.0)');
+    mctx.fillStyle = mg;
+    mctx.fillRect(0, 0, 64, 64);
+    const mistTex = new THREE.CanvasTexture(mistCanvas);
+
+    const mistPuffs = [];
+    for (let i = 0; i < 8; i++) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: mistTex,
+            transparent: true,
+            depthWrite: false,
+            opacity: 0.65
+        }));
+        const baseX = (i - 3.5) * 0.85;
+        sp.position.set(baseX, 1.1, -15.6 + (i % 2) * 0.6);
+        sp.scale.set(3.4, 2.8, 1);
+        root.add(sp);
+        mistPuffs.push({ sp, baseX, phase: i * 0.85 });
+    }
 
     // 4. Interactive Fruit-Bearing SA2 Feathered Tropical Chao Palm Trees!
     const fruitTrees = [
@@ -773,10 +970,16 @@ export function buildChaoGardenWorld(scene, textures) {
         getHeight: getChaoGardenHeight,
         getNormal: getChaoGardenNormal,
         update(dt, time) {
-            pondWater.material.map.offset.x = time * 0.025;
-            pondWater.material.map.offset.y = time * 0.015;
-            wfTex.offset.y = time * 0.65;
-            splashRing.scale.setScalar(1 + Math.sin(time * 5.5) * 0.14);
+            pondUniforms.uTime.value = time;
+            wfUniforms.uTime.value = time;
+            for (const m of mistPuffs) {
+                const cycle = (time * 0.9 + m.phase) % 1.0;
+                m.sp.position.y = 0.9 + cycle * 2.4;
+                m.sp.position.x = m.baseX + Math.sin(time * 2.0 + m.phase) * 0.45;
+                const sc = 2.4 + cycle * 2.2;
+                m.sp.scale.set(sc, sc * 0.8, 1);
+                m.sp.material.opacity = Math.sin(cycle * Math.PI) * 0.65;
+            }
             pRing.rotation.z = time * 1.3;
             pDisc.material.opacity = 0.45 + Math.sin(time * 3.5) * 0.16;
 

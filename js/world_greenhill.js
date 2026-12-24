@@ -784,10 +784,9 @@ export function buildGreenHillWorld(scene, textures) {
     if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
     root.add(bushInst, rockInst, flowerInst);
 
-    // 3. Custom GLSL Shimmering Tropical Ocean (animated dual-layer ripples + sun glints + Fresnel sky!)
+    // 3. 100% Procedural Multi-Octave GLSL Tropical Ocean (swells, caustics, Fresnel sky, sun glints & surf foam!)
     const oceanUniforms = {
         uTime: { value: 0 },
-        uWaterMap: { value: textures.water },
         uSunDir: { value: sunDir.clone() }
     };
     const oceanMat = new THREE.ShaderMaterial({
@@ -802,40 +801,64 @@ export function buildGreenHillWorld(scene, textures) {
         `,
         fragmentShader: `
             uniform float uTime;
-            uniform sampler2D uWaterMap;
             uniform vec3 uSunDir;
             varying vec3 vWPos;
+
+            float hash(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+            float noise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(
+                    mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+                    u.y
+                );
+            }
+            float caustic(vec2 p, float t) {
+                float n1 = noise(p * 0.16 + vec2(t * 0.35, -t * 0.28));
+                float n2 = noise(p * 0.28 - vec2(t * 0.30, t * 0.38) + n1 * 1.1);
+                return pow(1.0 - abs(n2 * 2.0 - 1.0), 3.4);
+            }
+
             void main() {
-                vec2 uv1 = vWPos.xz * 0.014 + vec2(uTime * 0.022, uTime * 0.015);
-                vec2 uv2 = vWPos.xz * 0.023 - vec2(uTime * 0.016, uTime * 0.024);
-                vec3 c1 = texture2D(uWaterMap, uv1).rgb;
-                vec3 c2 = texture2D(uWaterMap, uv2).rgb;
-                float caustic = (c1.b + c2.b) * 0.5;
-
-                // Animated wave normal for sparkling sunlight reflection!
-                float wx = sin(vWPos.x * 0.14 + uTime * 1.9) * cos(vWPos.z * 0.11 - uTime * 1.4);
-                float wz = cos(vWPos.x * 0.12 - uTime * 1.6) * sin(vWPos.z * 0.15 + uTime * 1.7);
-                vec3 N = normalize(vec3(wx * 0.11, 1.0, wz * 0.11));
+                vec2 p = vWPos.xz;
+                // 4 layered directional ocean swells + micro-ripples for realistic wave lighting
+                float w1 = sin(p.x * 0.11 + p.y * 0.06 + uTime * 1.8);
+                float w2 = cos(p.x * 0.08 - p.y * 0.13 - uTime * 1.5);
+                float w3 = sin(p.x * 0.24 - p.y * 0.19 + uTime * 2.4) * 0.5;
+                float w4 = cos(p.x * 0.31 + p.y * 0.27 - uTime * 2.9) * 0.35;
+                vec3 N = normalize(vec3((w1 + w3) * 0.11, 1.0, (w2 + w4) * 0.11));
                 vec3 V = normalize(cameraPosition - vWPos);
-                float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+                float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
 
-                // Shallow coastal turquoise -> deep ocean sapphire
-                float dist = length(vWPos.xz);
-                float deepT = smoothstep(520.0, 1250.0, dist);
-                vec3 shallowCol = vec3(0.06, 0.72, 0.88);
-                vec3 deepCol = vec3(0.03, 0.32, 0.68);
-                vec3 skyRefl = vec3(0.56, 0.86, 1.0);
+                // Turquoise coastal shallows -> rich sapphire deep ocean
+                float dist = length(p);
+                float deepT = smoothstep(540.0, 1280.0, dist);
+                vec3 shallowCol = vec3(0.05, 0.74, 0.88);
+                vec3 deepCol    = vec3(0.02, 0.26, 0.62);
+                vec3 skyRefl    = vec3(0.62, 0.89, 1.0);
 
                 vec3 col = mix(shallowCol, deepCol, deepT);
-                col += vec3(0.18, 0.34, 0.36) * smoothstep(0.62, 0.96, caustic) * (1.0 - deepT * 0.5);
-                col = mix(col, skyRefl, fresnel * 0.52);
+                float c = caustic(p, uTime) * (1.0 - deepT * 0.65);
+                col += vec3(0.24, 0.72, 0.82) * c * 0.45;
+                col = mix(col, skyRefl, fresnel * 0.58);
 
-                // Sparkling sun specular glints dancing on the waves!
+                // Crisp golden sun specular glints dancing across wave crests
                 vec3 H = normalize(uSunDir + V);
-                float spec = pow(max(dot(N, H), 0.0), 96.0);
-                col += vec3(1.0, 0.98, 0.86) * spec * 1.35;
+                float spec = pow(max(dot(N, H), 0.0), 120.0);
+                float broadSpec = pow(max(dot(N, H), 0.0), 18.0);
+                col += vec3(1.0, 0.98, 0.88) * spec * 1.85 + vec3(0.45, 0.82, 1.0) * broadSpec * 0.14;
 
-                // Soft coastal horizon mist matching scene fog
+                // Animated white coastal surf foam near the island shoreline
+                float surfLine = smoothstep(635.0, 565.0, dist) * smoothstep(515.0, 565.0, dist);
+                float surfWave = sin(dist * 0.42 - uTime * 2.4 + noise(p * 0.05) * 3.5) * 0.5 + 0.5;
+                float foam = surfLine * smoothstep(0.48, 0.88, surfWave) * 0.75;
+                col = mix(col, vec3(0.95, 0.99, 1.0), foam);
+
+                // Soft coastal aerial perspective matching scene fog
                 float camDist = length(cameraPosition - vWPos);
                 float fogFactor = 1.0 - exp(-pow(camDist * 0.00042, 2.0));
                 col = mix(col, vec3(0.588, 0.878, 1.0), clamp(fogFactor, 0.0, 1.0));
