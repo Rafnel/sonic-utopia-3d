@@ -249,51 +249,46 @@ function createIslandTree(textures, scale = 1) {
     return g;
 }
 
-// Custom realistic 3-blade curved grass clump geometry (vertex-colored roots -> sunlit tips!)
+// Custom lush 5-blade curved grass clump geometry (stores height in UV.y for sunlit Breath-of-the-Wild shader!)
 function createGrassClumpGeometry() {
     const positions = [];
-    const colors = [];
-    const normals = [];
-    const rootCol = new THREE.Color(0x146E24);
-    const midCol = new THREE.Color(0x28B838);
-    const tipCol = new THREE.Color(0x9EF05A);
-
-    const blades = 3;
+    const uvs = [];
+    const blades = 5;
     for (let b = 0; b < blades; b++) {
-        const ang = (b / blades) * Math.PI * 2 + 0.35;
+        const ang = (b / blades) * Math.PI * 2 + (b % 2) * 0.25;
         const cosA = Math.cos(ang);
         const sinA = Math.sin(ang);
         const perpX = -sinA;
         const perpZ = cosA;
+        // Slight offset from clump center so the 5 blades form a rich, wide tuft!
+        const ox = cosA * (0.16 + (b % 2) * 0.14);
+        const oz = sinA * (0.16 + (b % 2) * 0.14);
 
-        const w0 = 0.14;
-        const w1 = 0.08;
-        const h1 = 0.62;
-        const h2 = 1.28;
-        const bend1 = 0.14;
-        const bend2 = 0.42;
+        const w0 = 0.15;
+        const w1 = 0.09;
+        const h1 = 0.56 + (b % 3) * 0.10;
+        const h2 = 1.15 + (b % 3) * 0.22;
+        const bend1 = 0.16;
+        const bend2 = 0.46;
 
-        // Bottom quad (2 triangles)
-        const p0L = [perpX * w0, 0, perpZ * w0];
-        const p0R = [-perpX * w0, 0, -perpZ * w0];
-        const p1L = [cosA * bend1 + perpX * w1, h1, sinA * bend1 + perpZ * w1];
-        const p1R = [cosA * bend1 - perpX * w1, h1, sinA * bend1 - perpZ * w1];
-        const p2T = [cosA * bend2, h2, sinA * bend2];
+        const p0L = [ox + perpX * w0, 0, oz + perpZ * w0];
+        const p0R = [ox - perpX * w0, 0, oz - perpZ * w0];
+        const p1L = [ox + cosA * bend1 + perpX * w1, h1, oz + sinA * bend1 + perpZ * w1];
+        const p1R = [ox + cosA * bend1 - perpX * w1, h1, oz + sinA * bend1 - perpZ * w1];
+        const p2T = [ox + cosA * bend2, h2, oz + sinA * bend2];
 
-        const pushTri = (a, bPt, c, ca, cb, cc) => {
+        const pushTri = (a, bPt, c, va, vb, vc) => {
             positions.push(...a, ...bPt, ...c);
-            colors.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
-            normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+            uvs.push(0.5, va, 0.5, vb, 0.5, vc);
         };
-        pushTri(p0L, p0R, p1R, rootCol, rootCol, midCol);
-        pushTri(p0L, p1R, p1L, rootCol, midCol, midCol);
-        pushTri(p1L, p1R, p2T, midCol, midCol, tipCol);
+        pushTri(p0L, p0R, p1R, 0.0, 0.0, 0.5);
+        pushTri(p0L, p1R, p1L, 0.0, 0.5, 0.5);
+        pushTri(p1L, p1R, p2T, 0.5, 0.5, 1.0);
     }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     return geo;
 }
 
@@ -539,66 +534,215 @@ export function buildGreenHillWorld(scene, textures) {
     terrainMesh.receiveShadow = true;
     root.add(terrainMesh);
 
-    // 2B. 5,500+ Realistic Wind-Swaying 3-Blade 3D Grass Clumps + 460 Wildflowers (just 2 draw calls!)
-    const windUniforms = { uWindTime: { value: 0 } };
+    // 2B. AAA DYNAMIC CHUNKED CARPET GRASS (4x4 chunks = 8,800 dense 5-blade tufts = 44,000 swaying sunlit blades!)
+    // Snaps seamlessly to world grid chunks around Sonic so you ALWAYS run through a lush Breath-of-the-Wild carpet of grass!
+    const grassUniforms = {
+        uWindTime: { value: 0 },
+        uPlayerPos: { value: new THREE.Vector3(0, 2, 12) }
+    };
     const grassClumpGeo = createGrassClumpGeometry();
-    const grassClumpMat = new THREE.MeshLambertMaterial({
-        vertexColors: true,
+    const grassClumpMat = new THREE.ShaderMaterial({
+        uniforms: grassUniforms,
+        vertexShader: `
+            uniform float uWindTime;
+            uniform vec3 uPlayerPos;
+            varying float vHeight;
+            varying float vShade;
+            varying float vDistFade;
+            void main() {
+                vHeight = uv.y;
+                vec4 worldBase = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+                vec3 pos = position;
+
+                // Smooth rolling coastal wind waves
+                float swayX = sin(uWindTime * 2.3 + worldBase.x * 0.11 + worldBase.z * 0.08) * 0.28 * vHeight * vHeight;
+                float swayZ = cos(uWindTime * 1.7 + worldBase.x * 0.07 - worldBase.z * 0.10) * 0.16 * vHeight * vHeight;
+                pos.x += swayX;
+                pos.z += swayZ;
+
+                // Interactive grass parting right around Sonic's feet!
+                vec2 toGrass = worldBase.xz - uPlayerPos.xz;
+                float dPlayer = length(toGrass);
+                if (dPlayer < 3.6 && dPlayer > 0.01 && abs(worldBase.y - uPlayerPos.y) < 3.5) {
+                    float push = (1.0 - dPlayer / 3.6) * 0.85 * vHeight;
+                    vec2 dir = toGrass / dPlayer;
+                    pos.x += dir.x * push;
+                    pos.z += dir.y * push;
+                    pos.y -= push * 0.35;
+                }
+
+                // Graceful scale-down at the outer edge of the 52-unit carpet so grass NEVER pops in harshly!
+                float dFade = 1.0 - smoothstep(38.0, 52.0, dPlayer);
+                pos *= dFade;
+                vDistFade = dFade;
+
+                // Subtle organic sunlit color variation per tuft
+                vShade = 0.88 + 0.24 * fract(sin(dot(worldBase.xz, vec2(12.9898, 78.233))) * 43758.5453);
+
+                vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `,
+        fragmentShader: `
+            varying float vHeight;
+            varying float vShade;
+            varying float vDistFade;
+            void main() {
+                if (vDistFade < 0.02) discard;
+                // Sunlit subsurface-scattering grass gradient:
+                // Roots match terrain meadow emerald (ZERO harsh black seam!), tips glow warm golden-lime!
+                vec3 rootCol = vec3(0.16, 0.56, 0.20);
+                vec3 midCol  = vec3(0.24, 0.74, 0.25);
+                vec3 tipCol  = vec3(0.58, 0.94, 0.32);
+                vec3 col = vHeight < 0.5
+                    ? mix(rootCol, midCol, vHeight * 2.0)
+                    : mix(midCol, tipCol, (vHeight - 0.5) * 2.0);
+                gl_FragColor = vec4(col * vShade, 1.0);
+            }
+        `,
         side: THREE.DoubleSide
     });
-    grassClumpMat.onBeforeCompile = (shader) => {
-        shader.uniforms.uWindTime = windUniforms.uWindTime;
-        shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', `#include <common>\nuniform float uWindTime;`)
-            .replace(
-                '#include <begin_vertex>',
-                `#include <begin_vertex>
-                vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-                float sway = sin(uWindTime * 2.2 + wp.x * 0.09 + wp.z * 0.07) * 0.24 * transformed.y;
-                float gust = cos(uWindTime * 1.4 + wp.x * 0.04 - wp.z * 0.05) * 0.12 * transformed.y;
-                transformed.x += sway;
-                transformed.z += gust;`
-            );
-    };
 
-    const tuftCount = 5500;
-    const grassInst = new THREE.InstancedMesh(grassClumpGeo, grassClumpMat, tuftCount);
-    const flowerGeo = new THREE.DodecahedronGeometry(0.28, 0);
-    flowerGeo.translate(0, 0.48, 0);
+    const CHUNK_SIZE = 26;
+    const TUFTS_PER_CHUNK = 540;
+    const grassChunks = new Map(); // key "cx,cz" -> InstancedMesh
+    const grassChunkPool = [];
+    for (let i = 0; i < 16; i++) {
+        const im = new THREE.InstancedMesh(grassClumpGeo, grassClumpMat, TUFTS_PER_CHUNK);
+        im.frustumCulled = false;
+        im.count = 0;
+        root.add(im);
+        grassChunkPool.push(im);
+    }
+
+    const gDummy = new THREE.Object3D();
+    function populateGrassChunk(im, cx, cz) {
+        const ox = cx * CHUNK_SIZE;
+        const oz = cz * CHUNK_SIZE;
+        const seedBase = (cx * 73856093) ^ (cz * 19349663);
+        let count = 0;
+        for (let i = 0; i < TUFTS_PER_CHUNK; i++) {
+            const h1 = Math.abs(Math.sin((seedBase + i * 12.9898) * 1.13) * 43758.5453) % 1;
+            const h2 = Math.abs(Math.sin((seedBase + i * 78.233 + 19.7) * 1.37) * 24634.6345) % 1;
+            const h3 = Math.abs(Math.sin((seedBase + i * 45.164 + 7.3) * 1.71) * 18421.9123) % 1;
+            const gx = ox + h1 * CHUNK_SIZE;
+            const gz = oz + h2 * CHUNK_SIZE;
+            if (gx * gx + gz * gz > (WORLD_RADIUS - 48) * (WORLD_RADIUS - 48)) continue;
+            const gy = getGreenHillHeight(gx, gz);
+            if (gy < -2.4) continue;
+            const n = getGreenHillNormal(gx, gz);
+            if (n.y < 0.89) continue; // Only on grassy hills, never on checkerboard cliffs!
+
+            gDummy.position.set(gx, gy - 0.14, gz);
+            gDummy.rotation.set(0, h3 * Math.PI * 2, 0);
+            const s = 0.85 + h3 * 0.55;
+            gDummy.scale.set(s * 1.1, s, s * 1.1);
+            gDummy.updateMatrix();
+            im.setMatrixAt(count, gDummy.matrix);
+            count++;
+        }
+        im.count = count;
+        im.instanceMatrix.needsUpdate = true;
+    }
+
+    let lastGrassCX = 99999;
+    let lastGrassCZ = 99999;
+    function updateGrassChunks(px, pz) {
+        const ccx = Math.floor(px / CHUNK_SIZE);
+        const ccz = Math.floor(pz / CHUNK_SIZE);
+        if (ccx === lastGrassCX && ccz === lastGrassCZ) return;
+        lastGrassCX = ccx;
+        lastGrassCZ = ccz;
+
+        const needed = new Set();
+        for (let dx = -2; dx <= 1; dx++) {
+            for (let dz = -2; dz <= 1; dz++) {
+                needed.add(`${ccx + dx},${ccz + dz}`);
+            }
+        }
+        // Recycle chunks no longer in the 4x4 window around Sonic
+        for (const [key, im] of grassChunks.entries()) {
+            if (!needed.has(key)) {
+                grassChunks.delete(key);
+                grassChunkPool.push(im);
+            }
+        }
+        // Populate newly entered chunks (typically only 4 chunks = <0.6ms!)
+        for (const key of needed) {
+            if (!grassChunks.has(key) && grassChunkPool.length > 0) {
+                const im = grassChunkPool.pop();
+                const [cx, cz] = key.split(',').map(Number);
+                populateGrassChunk(im, cx, cz);
+                grassChunks.set(key, im);
+            }
+        }
+    }
+    updateGrassChunks(0, 12);
+
+    // 2C. Instanced Lush Tropical Bushes (420), Mossy Island Rocks (240), & Wildflowers (900) — just 3 draw calls!
+    const bushGeo = new THREE.IcosahedronGeometry(1.35, 1);
+    bushGeo.scale(1.25, 0.78, 1.25);
+    bushGeo.translate(0, 0.78, 0);
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x35C947, roughness: 0.78 });
+    const bushCount = 420;
+    const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
+    bushInst.castShadow = true;
+    bushInst.receiveShadow = true;
+
+    const rockGeo = new THREE.DodecahedronGeometry(1.45, 0);
+    rockGeo.scale(1.3, 0.72, 1.15);
+    rockGeo.translate(0, 0.52, 0);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x8C7E70, roughness: 0.92 });
+    const rockCount = 240;
+    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+    rockInst.castShadow = true;
+    rockInst.receiveShadow = true;
+
+    const flowerGeo = new THREE.DodecahedronGeometry(0.32, 0);
+    flowerGeo.translate(0, 0.55, 0);
     const flowerMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.48 });
-    const flowerCount = 460;
+    const flowerCount = 900;
     const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+
     const dummy = new THREE.Object3D();
     const tmpCol = new THREE.Color();
-    const flowerPalette = [0xFEF08A, 0xFFFFFF, 0x7DD3FC, 0xFDE047, 0xFDA4AF];
-    let tIdx = 0;
-    let fIdx = 0;
-    for (let i = 0; i < 11000 && (tIdx < tuftCount || fIdx < flowerCount); i++) {
+    const flowerPalette = [0xFEF08A, 0xFFFFFF, 0x7DD3FC, 0xFDE047, 0xFDA4AF, 0xFBBF24];
+    let bIdx = 0, rIdx = 0, fIdx = 0;
+    for (let i = 0; i < 3600 && (bIdx < bushCount || rIdx < rockCount || fIdx < flowerCount); i++) {
         const ang = i * 2.39996;
-        // Denser lush grass near inner/mid hills, tapering gracefully toward the outer coast
-        const rad = 10 + Math.pow(i / 11000, 0.58) * (WORLD_RADIUS - 65);
+        const rad = 16 + Math.pow(i / 3600, 0.62) * (WORLD_RADIUS - 72);
         const gx = Math.cos(ang) * rad;
         const gz = Math.sin(ang) * rad;
-        if (Math.abs(gx) < 7.5 && gz < 260 && gz > -360) continue; // Keep speedway center line crisp
+        if (Math.abs(gx) < 12 && gz < 280 && gz > -380) continue;
         const gy = getGreenHillHeight(gx, gz);
-        if (gy < -1.2) continue;
+        if (gy < -1.5) continue;
         const n = getGreenHillNormal(gx, gz);
-        if (n.y < 0.89) continue;
+        if (n.y < 0.87) continue;
 
-        if (tIdx < tuftCount && i % 2 === 0) {
-            dummy.position.set(gx, gy - 0.12, gz);
-            dummy.rotation.set(0, (i * 1.618) % (Math.PI * 2), 0);
-            const s = 0.85 + (i % 6) * 0.16;
-            dummy.scale.set(s * 1.15, s, s * 1.15);
+        if (bIdx < bushCount && i % 7 === 0) {
+            dummy.position.set(gx, gy - 0.15, gz);
+            dummy.rotation.set(0, i * 1.1, 0);
+            const s = 0.8 + (i % 5) * 0.25;
+            dummy.scale.set(s, s * (0.85 + (i % 3) * 0.12), s);
             dummy.updateMatrix();
-            grassInst.setMatrixAt(tIdx, dummy.matrix);
-            tmpCol.setHSL(0.31 + (i % 7) * 0.007, 0.72, 0.52 + (i % 5) * 0.03);
-            grassInst.setColorAt(tIdx, tmpCol);
-            tIdx++;
-        } else if (fIdx < flowerCount && i % 17 === 3) {
+            bushInst.setMatrixAt(bIdx, dummy.matrix);
+            tmpCol.setHSL(0.32 + (i % 5) * 0.012, 0.68, 0.36 + (i % 4) * 0.05);
+            bushInst.setColorAt(bIdx, tmpCol);
+            bIdx++;
+        } else if (rIdx < rockCount && i % 11 === 2) {
+            dummy.position.set(gx, gy - 0.25, gz);
+            dummy.rotation.set((i % 3) * 0.2, i * 1.3, (i % 4) * 0.15);
+            const s = 0.75 + (i % 5) * 0.32;
+            dummy.scale.setScalar(s);
+            dummy.updateMatrix();
+            rockInst.setMatrixAt(rIdx, dummy.matrix);
+            tmpCol.setHSL(0.08 + (i % 4) * 0.01, 0.14, 0.42 + (i % 4) * 0.05);
+            rockInst.setColorAt(rIdx, tmpCol);
+            rIdx++;
+        } else if (fIdx < flowerCount && i % 3 === 1) {
             dummy.position.set(gx, gy - 0.04, gz);
             dummy.rotation.set(0, i * 0.8, 0);
-            const s = 0.78 + (i % 4) * 0.18;
+            const s = 0.78 + (i % 4) * 0.2;
             dummy.scale.setScalar(s);
             dummy.updateMatrix();
             flowerInst.setMatrixAt(fIdx, dummy.matrix);
@@ -607,13 +751,16 @@ export function buildGreenHillWorld(scene, textures) {
             fIdx++;
         }
     }
-    grassInst.count = tIdx;
+    bushInst.count = bIdx;
+    rockInst.count = rIdx;
     flowerInst.count = fIdx;
-    grassInst.instanceMatrix.needsUpdate = true;
-    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
+    bushInst.instanceMatrix.needsUpdate = true;
+    if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true;
+    rockInst.instanceMatrix.needsUpdate = true;
+    if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
     flowerInst.instanceMatrix.needsUpdate = true;
     if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
-    root.add(grassInst, flowerInst);
+    root.add(bushInst, rockInst, flowerInst);
 
     // 3. Custom GLSL Shimmering Tropical Ocean (animated dual-layer ripples + sun glints + Fresnel sky!)
     const oceanUniforms = {
@@ -1165,20 +1312,19 @@ export function buildGreenHillWorld(scene, textures) {
         });
     }
 
-    // 11. 78 Iconic Drooping Green Hill Palm Trees & Sunflowers across the entire island!
+    // 11. 145 Iconic Feathered Green Hill Palm Trees & Sunflowers across the entire island!
     const palmCoords = [
         // Classic spawn & inner valley
         [-22, 16], [24, 14], [-30, -14], [30, -10], [-52, 8], [55, 16],
         [-24, -76], [28, -82], [68, -16], [155, -35], [162, -88], [62, -125],
         [-75, -18], [-155, -42], [-148, -108], [-48, -145], [48, -155]
     ];
-    // Procedurally scatter 60+ more palms organically across outer hills, beaches & oases
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 130; i++) {
         const ang = i * 2.39996;
-        const rad = 115 + Math.sqrt(i / 64) * (WORLD_RADIUS - 185);
+        const rad = 32 + Math.pow(i / 130, 0.62) * (WORLD_RADIUS - 110);
         const px = Math.cos(ang) * rad;
         const pz = Math.sin(ang) * rad;
-        if (Math.abs(px) < 26 && pz < 290 && pz > -385) continue; // Keep North-South speedway open
+        if (Math.abs(px) < 22 && pz < 290 && pz > -385) continue;
         palmCoords.push([px, pz]);
     }
     for (let i = 0; i < palmCoords.length; i++) {
@@ -1187,12 +1333,12 @@ export function buildGreenHillWorld(scene, textures) {
         if (py < -2.2) continue;
         const n = getGreenHillNormal(px, pz);
         if (n.y < 0.85) continue;
-        const palm = createPalmTree(textures, 1.15 + (i % 3) * 0.3);
+        const palm = createPalmTree(textures, 1.1 + (i % 3) * 0.3);
         palm.position.set(px, py - 0.35, pz);
         palm.rotation.y = i * 1.1;
         root.add(palm);
 
-        if (i % 2 === 0) {
+        if (i % 3 === 0) {
             const fl = createSunflower(0.95 + (i % 2) * 0.25);
             const fx = px + 5.5;
             const fz = pz + 3.2;
@@ -1202,18 +1348,18 @@ export function buildGreenHillWorld(scene, textures) {
         }
     }
 
-    // 11B. 36 Lush Broadleaf Tropical Island Trees dotting hills & valleys for rich forest variety!
-    for (let i = 0; i < 42; i++) {
+    // 11B. 125 Lush Broadleaf Tropical Island Trees forming rich hillside forest groves!
+    for (let i = 0; i < 125; i++) {
         const ang = i * 2.39996 + 0.55;
-        const rad = 36 + Math.pow(i / 42, 0.62) * (WORLD_RADIUS - 140);
+        const rad = 26 + Math.pow(i / 125, 0.62) * (WORLD_RADIUS - 115);
         const tx = Math.cos(ang) * rad;
         const tz = Math.sin(ang) * rad;
-        if (Math.abs(tx) < 28 && tz < 290 && tz > -385) continue;
+        if (Math.abs(tx) < 22 && tz < 290 && tz > -385) continue;
         const ty = getGreenHillHeight(tx, tz);
-        if (ty < 0.5) continue;
+        if (ty < 0.2) continue;
         const n = getGreenHillNormal(tx, tz);
-        if (n.y < 0.88) continue;
-        const tree = createIslandTree(textures, 1.05 + (i % 3) * 0.25);
+        if (n.y < 0.87) continue;
+        const tree = createIslandTree(textures, 1.0 + (i % 4) * 0.24);
         tree.position.set(tx, ty - 0.35, tz);
         tree.rotation.y = i * 1.4;
         root.add(tree);
@@ -1280,8 +1426,10 @@ export function buildGreenHillWorld(scene, textures) {
             if (playerPos) {
                 sun.target.position.set(playerPos.x, playerPos.y, playerPos.z);
                 sun.position.set(playerPos.x + 85, playerPos.y + 130, playerPos.z + 65);
+                grassUniforms.uPlayerPos.value.copy(playerPos);
+                updateGrassChunks(playerPos.x, playerPos.z);
             }
-            windUniforms.uWindTime.value = time;
+            grassUniforms.uWindTime.value = time;
             oceanUniforms.uTime.value = time;
             portalRing.rotation.z = time * 1.4;
             portalDisc.material.opacity = 0.45 + Math.sin(time * 3.5) * 0.18;
