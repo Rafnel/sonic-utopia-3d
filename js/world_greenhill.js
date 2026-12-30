@@ -418,6 +418,49 @@ function createGrassClumpGeometry() {
     return geo;
 }
 
+// Mid-distance 3-blade tapered grass clump (fast vertex count, seamless match with 5-blade near clumps!)
+function createMidGrassClumpGeometry() {
+    const positions = [];
+    const uvs = [];
+    const blades = 3;
+    for (let b = 0; b < blades; b++) {
+        const ang = (b / blades) * Math.PI * 2 + 0.3;
+        const cosA = Math.cos(ang), sinA = Math.sin(ang);
+        const px = -sinA, pz = cosA;
+        const ox = cosA * 0.24, oz = sinA * 0.24;
+        const lean = 0.38;
+        const h = 1.28 + (b % 2) * 0.22;
+        const w0 = 0.24;
+        const x0L = ox - px * w0, z0L = oz - pz * w0;
+        const x0R = ox + px * w0, z0R = oz + pz * w0;
+        const x2 = ox + cosA * lean, z2 = oz + sinA * lean;
+        positions.push(x0L, 0, z0L,  x0R, 0, z0R,  x2, h, z2);
+        uvs.push(0, 0,  1, 0,  0.5, 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    return geo;
+}
+
+// Far-horizon 2-triangle crossed grass tuft (ultra-fast GPU horizon carpet out to 555u!)
+function createFarGrassClumpGeometry() {
+    const w = 0.56;
+    const h = 1.48;
+    const positions = [
+        -w, 0, 0,   w, 0, 0,   0, h, 0,
+         0, 0, -w,  0, 0, w,   0, h, 0
+    ];
+    const uvs = [
+        0, 0,  1, 0,  0.5, 1,
+        0, 0,  1, 0,  0.5, 1
+    ];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    return geo;
+}
+
 function createSunflower(scale = 1) {
     const g = new THREE.Group();
     const stem = new THREE.Mesh(
@@ -726,63 +769,192 @@ export function buildGreenHillWorld(scene, textures) {
     terrainMesh.receiveShadow = true;
     root.add(terrainMesh);
 
-    // 2B. AAA 3-TIER HORIZON-SPANNING BIOME-ADAPTIVE GRASS (Lush Green Hill, Deep Jungle & SCORCHED BURNT GRASS in Lava!)
+    // 2B. ZERO-STUTTER GPU TOROIDAL CLIPMAP GRASS (3 Draw Calls Total · 0ms CPU/frame · 0 Pop-in · 555u Horizon!)
+    // Bake the exact terrain height, slope normal.y, & biome weights ONCE into a 512x512 RGBA32F GPU DataTexture
+    // so the vertex shader anchors every blade directly on the exact terrain triangle surface with ZERO CPU work!
+    const hfRes = 512;
+    const hfData = new Float32Array(hfRes * hfRes * 4);
+    const tPosArr = geo.attributes.position.array;
+    const tNormArr = geo.attributes.normal.array;
+    const rowStride = segs + 1;
+    for (let iz = 0; iz < hfRes; iz++) {
+        const vz = iz / (hfRes - 1);
+        const fz = vz * segs;
+        const z0 = Math.min(segs - 1, Math.floor(fz));
+        const tz = fz - z0;
+        const wz = -WORLD_RADIUS + vz * size;
+        for (let ix = 0; ix < hfRes; ix++) {
+            const vx = ix / (hfRes - 1);
+            const fx = vx * segs;
+            const x0 = Math.min(segs - 1, Math.floor(fx));
+            const tx = fx - x0;
+            const wx = -WORLD_RADIUS + vx * size;
+
+            // Bilinearly interpolate exact height & normal.y from the rendered terrain mesh!
+            const i00 = (z0 * rowStride + x0) * 3;
+            const i10 = (z0 * rowStride + x0 + 1) * 3;
+            const i01 = ((z0 + 1) * rowStride + x0) * 3;
+            const i11 = ((z0 + 1) * rowStride + x0 + 1) * 3;
+
+            const h0 = tPosArr[i00 + 1] * (1 - tx) + tPosArr[i10 + 1] * tx;
+            const h1 = tPosArr[i01 + 1] * (1 - tx) + tPosArr[i11 + 1] * tx;
+            const height = h0 * (1 - tz) + h1 * tz;
+
+            const n0 = tNormArr[i00 + 1] * (1 - tx) + tNormArr[i10 + 1] * tx;
+            const n1 = tNormArr[i01 + 1] * (1 - tx) + tNormArr[i11 + 1] * tx;
+            const normY = n0 * (1 - tz) + n1 * tz;
+
+            const bw = getBiomeWeights(wx, wz);
+            const off = (iz * hfRes + ix) * 4;
+            hfData[off]     = height;
+            hfData[off + 1] = normY;
+            hfData[off + 2] = bw.lava;
+            hfData[off + 3] = bw.snow;
+        }
+    }
+    const heightFieldTex = new THREE.DataTexture(hfData, hfRes, hfRes, THREE.RGBAFormat, THREE.FloatType);
+    heightFieldTex.minFilter = THREE.NearestFilter;
+    heightFieldTex.magFilter = THREE.NearestFilter;
+    heightFieldTex.wrapS = THREE.ClampToEdgeWrapping;
+    heightFieldTex.wrapT = THREE.ClampToEdgeWrapping;
+    heightFieldTex.needsUpdate = true;
+
     const grassUniforms = {
         uWindTime: { value: 0 },
         uPlayerPos: { value: new THREE.Vector3(0, 2, 12) },
         uSunDir: { value: sunDir.clone() },
         uFogColor: { value: new THREE.Color(0x7EC8FA) },
-        uFogDensity: { value: 0.00028 }
+        uFogDensity: { value: 0.00028 },
+        uHeightTex: { value: heightFieldTex },
+        uHfRes: { value: hfRes },
+        uWorldRadius: { value: WORLD_RADIUS }
     };
-    const grassClumpGeo = createGrassClumpGeometry();
 
-    function makeGrassMaterial(fadeInStart, fadeInEnd, fadeOutStart, fadeOutEnd, interactive) {
+    const grassClumpGeo    = createGrassClumpGeometry();
+    const midGrassClumpGeo = createMidGrassClumpGeometry();
+    const farGrassClumpGeo = createFarGrassClumpGeometry();
+
+    function makeToroidalGrassMaterial(span, scaleMult, fadeInStart, fadeInEnd, fadeOutStart, fadeOutEnd, interactive) {
+        const halfSpan = span * 0.5;
         return new THREE.ShaderMaterial({
-            uniforms: grassUniforms,
+            uniforms: {
+                ...grassUniforms,
+                uSpan: { value: span },
+                uHalfSpan: { value: halfSpan },
+                uScaleMult: { value: scaleMult }
+            },
             vertexShader: `
                 uniform float uWindTime;
                 uniform vec3 uPlayerPos;
+                uniform sampler2D uHeightTex;
+                uniform float uHfRes;
+                uniform float uWorldRadius;
+                uniform float uSpan;
+                uniform float uHalfSpan;
+                uniform float uScaleMult;
+
+                attribute vec2 aBaseXZ;
+
                 varying float vHeight;
                 varying float vShade;
                 varying float vDistFade;
+                varying float vLava;
                 varying vec3 vWorldPos;
+
+                float hash21(vec2 p) {
+                    return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+                }
+
+                // Core WebGL2 manual bilinear sampling of RGBA32F heightfield (100% universal across all desktop & mobile GPUs!)
+                vec4 sampleHeightField(vec2 worldXZ) {
+                    vec2 uv = (worldXZ + uWorldRadius) / (uWorldRadius * 2.0);
+                    vec2 fc = clamp(uv, 0.0, 1.0) * (uHfRes - 1.0);
+                    vec2 f0 = floor(fc);
+                    vec2 fr = fc - f0;
+                    vec2 uv00 = (f0 + 0.5) / uHfRes;
+                    vec2 uv10 = (vec2(min(f0.x + 1.0, uHfRes - 1.0), f0.y) + 0.5) / uHfRes;
+                    vec2 uv01 = (vec2(f0.x, min(f0.y + 1.0, uHfRes - 1.0)) + 0.5) / uHfRes;
+                    vec2 uv11 = (vec2(min(f0.x + 1.0, uHfRes - 1.0), min(f0.y + 1.0, uHfRes - 1.0)) + 0.5) / uHfRes;
+                    vec4 c0 = mix(texture2D(uHeightTex, uv00), texture2D(uHeightTex, uv10), fr.x);
+                    vec4 c1 = mix(texture2D(uHeightTex, uv01), texture2D(uHeightTex, uv11), fr.x);
+                    return mix(c0, c1, fr.y);
+                }
+
                 void main() {
                     vHeight = uv.y;
-                    vec4 worldBase = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+
+                    // World-locked toroidal wrap: blades stay anchored to exact world spots & recycle silently past the horizon fade!
+                    vec2 cell = floor((aBaseXZ - uPlayerPos.xz + uHalfSpan) / uSpan);
+                    vec2 worldXZ = aBaseXZ - cell * uSpan;
+
+                    // Deterministic per-world-spot random jitter, rotation & scale (zero swimming when wrapping!)
+                    float r1 = hash21(worldXZ);
+                    float r2 = hash21(worldXZ + 31.7);
+                    float r3 = hash21(worldXZ * 1.13 + 7.4);
+                    worldXZ += (vec2(r1, r2) - 0.5) * 1.85;
+
+                    float distToEdge = length(worldXZ);
+                    vec2 toPlayer = worldXZ - uPlayerPos.xz;
+                    float dPlayer = length(toPlayer);
+
+                    // Sample exact terrain height, slope & biome weights straight from GPU memory
+                    vec4 hf = sampleHeightField(worldXZ);
+                    float gy = hf.r;
+                    float normY = hf.g;
+                    float wLava = hf.b;
+                    float wSnow = hf.a;
+
+                    // Cull cleanly on ocean, snow, steep cliffs, island rim, and active volcano caldera!
+                    float calderaDist = length(worldXZ - vec2(1580.0, -80.0));
+                    float mask = 1.0;
+                    if (distToEdge > uWorldRadius - 95.0 || gy < 0.8 || normY < 0.86 || wSnow > 0.44) mask = 0.0;
+                    if (wLava > 0.35 && calderaDist < 255.0) mask = 0.0;
+                    if (wLava > 0.55 && r3 < 0.28) mask = 0.0;
+
+                    float dJitter = dPlayer + (r3 - 0.5) * 28.0;
+                    float dIn = ${fadeInEnd > 0 ? `smoothstep(${fadeInStart.toFixed(1)}, ${fadeInEnd.toFixed(1)}, dJitter)` : '1.0'};
+                    float dOut = 1.0 - smoothstep(${fadeOutStart.toFixed(1)}, ${fadeOutEnd.toFixed(1)}, dJitter);
+                    float dFade = dIn * dOut * mask;
+                    vDistFade = dFade;
+
+                    // Skip rasterizing completely for invisible/culled tufts!
+                    if (dFade < 0.015) {
+                        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                        return;
+                    }
+
+                    // Apply random yaw & lush per-clump scale
+                    float ang = r3 * 6.2831853;
+                    float cs = cos(ang), sn = sin(ang);
+                    float wJungle = smoothstep(480.0, 880.0, distToEdge) * smoothstep(0.16, 0.72, worldXZ.y / max(1.0, distToEdge));
+                    float s = (0.85 + r3 * 0.55) * uScaleMult * (1.0 - wLava * 0.16 + wJungle * 0.18) * dFade;
+
                     vec3 pos = position;
+                    pos.xz *= s * 1.15;
+                    pos.y  *= s;
+                    pos = vec3(pos.x * cs - pos.z * sn, pos.y, pos.x * sn + pos.z * cs);
 
                     // Smooth rolling coastal/thermal wind waves
-                    float swayX = sin(uWindTime * 2.3 + worldBase.x * 0.11 + worldBase.z * 0.08) * 0.28 * vHeight * vHeight;
-                    float swayZ = cos(uWindTime * 1.7 + worldBase.x * 0.07 - worldBase.z * 0.10) * 0.16 * vHeight * vHeight;
+                    float swayX = sin(uWindTime * 2.3 + worldXZ.x * 0.11 + worldXZ.y * 0.08) * 0.28 * vHeight * vHeight * dFade;
+                    float swayZ = cos(uWindTime * 1.7 + worldXZ.x * 0.07 - worldXZ.y * 0.10) * 0.16 * vHeight * vHeight * dFade;
                     pos.x += swayX;
                     pos.z += swayZ;
 
-                    vec2 toGrass = worldBase.xz - uPlayerPos.xz;
-                    float dPlayer = length(toGrass);
                     ${interactive ? `
                     // Interactive grass parting right around Sonic's feet!
-                    if (dPlayer < 3.6 && dPlayer > 0.01 && abs(worldBase.y - uPlayerPos.y) < 3.5) {
+                    if (dPlayer < 3.6 && dPlayer > 0.01 && abs(gy - uPlayerPos.y) < 3.5) {
                         float push = (1.0 - dPlayer / 3.6) * 0.85 * vHeight;
-                        vec2 dir = toGrass / dPlayer;
+                        vec2 dir = toPlayer / dPlayer;
                         pos.x += dir.x * push;
                         pos.z += dir.y * push;
                         pos.y -= push * 0.35;
                     }` : ''}
 
-                    float clumpRand = fract(sin(dot(worldBase.xz, vec2(12.9898, 78.233))) * 43758.5453);
-                    float dJitter = dPlayer + (clumpRand - 0.5) * 32.0;
-
-                    float dIn = ${fadeInEnd > 0 ? `smoothstep(${fadeInStart.toFixed(1)}, ${fadeInEnd.toFixed(1)}, dJitter)` : '1.0'};
-                    float dOut = 1.0 - smoothstep(${fadeOutStart.toFixed(1)}, ${fadeOutEnd.toFixed(1)}, dJitter);
-                    float dFade = dIn * dOut;
-                    pos *= dFade;
-                    vDistFade = dFade;
-
-                    vShade = 0.86 + 0.24 * clumpRand;
-
-                    vec4 worldPos = modelMatrix * instanceMatrix * vec4(pos, 1.0);
-                    vWorldPos = worldPos.xyz;
-                    gl_Position = projectionMatrix * viewMatrix * worldPos;
+                    vec3 worldPos = vec3(worldXZ.x + pos.x, gy - 0.14 + pos.y, worldXZ.y + pos.z);
+                    vWorldPos = worldPos;
+                    vShade = 0.86 + 0.24 * r3;
+                    vLava = wLava;
+                    gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
                 }
             `,
             fragmentShader: `
@@ -793,15 +965,15 @@ export function buildGreenHillWorld(scene, textures) {
                 varying float vHeight;
                 varying float vShade;
                 varying float vDistFade;
+                varying float vLava;
                 varying vec3 vWorldPos;
                 void main() {
                     if (vDistFade < 0.02) discard;
 
-                    // Compute seamless biome weights so grass morphs into SCORCHED BURNT GRASS in Lava & deep moss in Jungle!
                     float br = length(vWorldPos.xz);
                     float bOuter = smoothstep(480.0, 880.0, br);
                     vec2 bDir = vWorldPos.xz / max(1.0, br);
-                    float wLava   = bOuter * smoothstep(0.16, 0.72, bDir.x);
+                    float wLava   = clamp(vLava, 0.0, 1.0);
                     float wJungle = bOuter * smoothstep(0.16, 0.72, bDir.y);
 
                     // Green Hill vibrant emerald grass
@@ -820,9 +992,8 @@ export function buildGreenHillWorld(scene, textures) {
                     vec3 btCol  = vHeight < 0.5 ? mix(btRoot, btMid, vHeight * 2.0) : mix(btMid, btTip, (vHeight - 0.5) * 2.0);
 
                     vec3 srgbCol = mix(ghCol, jgCol, clamp(wJungle, 0.0, 1.0));
-                    srgbCol = mix(srgbCol, btCol, clamp(wLava, 0.0, 1.0));
+                    srgbCol = mix(srgbCol, btCol, wLava);
 
-                    // Grounded root ambient occlusion so grass clumps sit richly into the turf/ash
                     float rootAO = mix(0.58, 1.0, smoothstep(0.0, 0.50, vHeight));
 
                     // Synchronized drifting real-time cloud shadows matching terrain!
@@ -830,18 +1001,15 @@ export function buildGreenHillWorld(scene, textures) {
                     float cWave = sin(cPos.x) * cos(cPos.y) + 0.5 * sin(cPos.x * 2.1 - cPos.y * 1.7 + 1.3);
                     float cloudShadow = mix(0.64, 1.06, smoothstep(-0.30, 0.60, cWave));
 
-                    // Subsurface scattering (warm sunlit green in Grass/Jungle, fiery backlit ember in Lava!)
                     vec3 viewDir = normalize(cameraPosition - vWorldPos);
                     float sss = pow(clamp(dot(-viewDir, uSunDir), 0.0, 1.0), 3.0) * vHeight * 0.34;
-                    vec3 sssTint = mix(vec3(0.46, 0.80, 0.18), vec3(0.95, 0.36, 0.06), clamp(wLava, 0.0, 1.0));
+                    vec3 sssTint = mix(vec3(0.46, 0.80, 0.18), vec3(0.95, 0.36, 0.06), wLava);
                     srgbCol = srgbCol * vShade * rootAO * cloudShadow + sssTint * sss * cloudShadow;
 
-                    // Dynamic biome-matched aerial perspective fog!
                     float camDist = length(cameraPosition - vWorldPos);
                     float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
                     srgbCol = mix(srgbCol, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
-                    // Convert to linear space so EffectComposer OutputPass applies ACES + sRGB accurately!
                     vec3 linCol = pow(max(srgbCol, 0.0), vec3(2.2));
                     gl_FragColor = vec4(linCol, 1.0);
                 }
@@ -850,108 +1018,37 @@ export function buildGreenHillWorld(scene, textures) {
         });
     }
 
-    const nearGrassMat    = makeGrassMaterial(0,   0,   128, 168, true);
-    const midGrassMat     = makeGrassMaterial(114, 154, 228, 278, false);
-    const horizonGrassMat = makeGrassMaterial(215, 260, 365, 425, false);
-
-    const gDummy = new THREE.Object3D();
-    function createGrassTier(chunkSize, tuftsPerChunk, gridSpan, scaleMult, mat) {
-        const half = gridSpan / 2;
-        const pool = [];
-        const active = new Map();
-        for (let i = 0; i < gridSpan * gridSpan; i++) {
-            const im = new THREE.InstancedMesh(grassClumpGeo, mat, tuftsPerChunk);
-            im.frustumCulled = true;
-            im.boundingSphere = new THREE.Sphere(new THREE.Vector3(), chunkSize);
-            im.count = 0;
-            root.add(im);
-            pool.push(im);
+    function createToroidalGrassRing(baseGeo, gridN, span, scaleMult, fadeInStart, fadeInEnd, fadeOutStart, fadeOutEnd, interactive) {
+        const count = gridN * gridN;
+        const g = baseGeo.clone();
+        const baseXZ = new Float32Array(count * 2);
+        const step = span / gridN;
+        const half = span * 0.5;
+        let idx = 0;
+        for (let z = 0; z < gridN; z++) {
+            for (let x = 0; x < gridN; x++) {
+                baseXZ[idx++] = -half + (x + 0.5) * step;
+                baseXZ[idx++] = -half + (z + 0.5) * step;
+            }
         }
-
-        let lastCX = 99999;
-        let lastCZ = 99999;
-
-        function populate(im, cx, cz) {
-            const ox = cx * chunkSize;
-            const oz = cz * chunkSize;
-            const seedBase = (cx * 73856093) ^ (cz * 19349663);
-            let count = 0;
-            let sumY = 0;
-            for (let i = 0; i < tuftsPerChunk; i++) {
-                const h1 = Math.abs(Math.sin((seedBase + i * 12.9898) * 1.13) * 43758.5453) % 1;
-                const h2 = Math.abs(Math.sin((seedBase + i * 78.233 + 19.7) * 1.37) * 24634.6345) % 1;
-                const h3 = Math.abs(Math.sin((seedBase + i * 45.164 + 7.3) * 1.71) * 18421.9123) % 1;
-                const gx = ox + h1 * chunkSize;
-                const gz = oz + h2 * chunkSize;
-                if (gx * gx + gz * gz > (WORLD_RADIUS - 95) * (WORLD_RADIUS - 95)) continue;
-                const bw = getBiomeWeights(gx, gz);
-                // Keep Snow biome clean snow; allow SCORCHED BURNT GRASS across Lava badlands (skip active volcano caldera cone!)
-                if (bw.snow > 0.44) continue;
-                if (bw.lava > 0.35 && Math.hypot(gx - 1580, gz + 80) < 255) continue;
-                // Slightly patchier burnt grass in deep volcanic badlands so cracked basalt shows through naturally
-                if (bw.lava > 0.55 && h3 < 0.28) continue;
-                const gy = getGreenHillHeight(gx, gz);
-                if (gy < 0.8) continue;
-                const n = getGreenHillNormal(gx, gz);
-                if (n.y < 0.87) continue;
-
-                gDummy.position.set(gx, gy - 0.14, gz);
-                gDummy.rotation.set(0, h3 * Math.PI * 2, 0);
-                const s = (0.85 + h3 * 0.55) * scaleMult * (1.0 - bw.lava * 0.16 + bw.jungle * 0.18);
-                gDummy.scale.set(s * 1.15, s, s * 1.15);
-                gDummy.updateMatrix();
-                im.setMatrixAt(count, gDummy.matrix);
-                sumY += gy;
-                count++;
-            }
-            im.count = count;
-            im.instanceMatrix.needsUpdate = true;
-            // Tight chunk boundingSphere so GPU frustum-culls chunks behind camera!
-            const avgY = count > 0 ? sumY / count : 0;
-            im.boundingSphere.center.set(ox + chunkSize * 0.5, avgY, oz + chunkSize * 0.5);
-            im.boundingSphere.radius = chunkSize * 0.95 + 18;
-        }
-
-        return function updateTier(px, pz) {
-            const ccx = Math.floor(px / chunkSize);
-            const ccz = Math.floor(pz / chunkSize);
-            if (ccx === lastCX && ccz === lastCZ) return;
-            lastCX = ccx;
-            lastCZ = ccz;
-
-            const needed = new Set();
-            for (let dx = -half; dx < half; dx++) {
-                for (let dz = -half; dz < half; dz++) {
-                    needed.add(`${ccx + dx},${ccz + dz}`);
-                }
-            }
-            for (const [key, im] of active.entries()) {
-                if (!needed.has(key)) {
-                    active.delete(key);
-                    im.count = 0;
-                    pool.push(im);
-                }
-            }
-            for (const key of needed) {
-                if (!active.has(key) && pool.length > 0) {
-                    const im = pool.pop();
-                    const [cx, cz] = key.split(',').map(Number);
-                    populate(im, cx, cz);
-                    active.set(key, im);
-                }
-            }
-        };
+        g.setAttribute('aBaseXZ', new THREE.InstancedBufferAttribute(baseXZ, 2));
+        const mat = makeToroidalGrassMaterial(span, scaleMult, fadeInStart, fadeInEnd, fadeOutStart, fadeOutEnd, interactive);
+        const mesh = new THREE.InstancedMesh(g, mat, count);
+        mesh.frustumCulled = false; // GPU wraps infinitely around uPlayerPos — 1 static draw call forever!
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        root.add(mesh);
+        return mesh;
     }
 
-    const updateNearGrass    = createGrassTier(38,  520, 8, 1.00, nearGrassMat);
-    const updateMidGrass     = createGrassTier(66,  440, 8, 1.14, midGrassMat);
-    const updateHorizonGrass = createGrassTier(128, 360, 6, 1.48, horizonGrassMat);
-    function updateGrassChunks(px, pz) {
-        updateNearGrass(px, pz);
-        updateMidGrass(px, pz);
-        updateHorizonGrass(px, pz);
-    }
-    updateGrassChunks(0, 12);
+    // 3 Static GPU-Driven Toroidal Rings = 3 Draw Calls Total (down from 164!) & 0.00ms CPU cost while sprinting!
+    // Near: full 5-blade curved clumps (0..125u) | Mid: 3-blade tapered (88..260u) | Far: 2-tri crossed horizon carpet (200..555u!)
+    createToroidalGrassRing(grassClumpGeo,    136, 250,  1.02,   0,   0,  95, 125, true);
+    createToroidalGrassRing(midGrassClumpGeo, 132, 520,  1.32,  88, 120, 210, 260, false);
+    createToroidalGrassRing(farGrassClumpGeo, 132, 1120, 1.92, 200, 255, 460, 555, false);
+
+    // No-op: GPU handles 100% of toroidal wrapping via grassUniforms.uPlayerPos!
+    function updateGrassChunks() {}
 
     // 2C. Authentic CC0 3D GLB Nature Props (GPU-Instanced: Bushes, Berry Bushes, Ferns, Sculpted Rocks, Volcanic Basalt Boulders & 3D Flowers!)
     const natureLoader = new GLTFLoader();
