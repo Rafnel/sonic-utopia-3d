@@ -446,7 +446,8 @@ const keys = {
     jump: false, jumpPressed: false,
     roll: false, rollPressed: false,
     camLeft: false, camRight: false,
-    interactPressed: false
+    interactPressed: false,
+    carryPressed: false
 };
 const stick = { active: false, id: null, startX: 0, startY: 0, x: 0, y: 0 };
 const camDrag = { active: false, id: null, lastX: 0, lastY: 0 };
@@ -463,6 +464,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyQ') keys.camLeft = true;
     if (e.code === 'KeyE') { keys.camRight = true; if (!e.repeat) keys.interactPressed = true; }
     if (e.code === 'KeyP' && !e.repeat) keys.interactPressed = true;
+    if (e.code === 'KeyG' && !e.repeat) keys.carryPressed = true;
     if (e.code === 'Space' || e.code === 'KeyZ') {
         if (!keys.jump) keys.jumpPressed = true;
         keys.jump = true;
@@ -637,6 +639,12 @@ async function switchWorld(targetMode) {
     activeWorld = currentMode === 'greenhill' ? greenHill : chaoGarden;
     greenHill.root.visible = currentMode === 'greenhill';
     chaoGarden.root.visible = currentMode === 'chao';
+    if (currentMode !== 'chao') {
+        carriedChaoId = null;
+        carriedFruitKind = null;
+        if (typeof sonicHeldFruit !== 'undefined') sonicHeldFruit.visible = false;
+        if (typeof renderChaoStatCard === 'function') renderChaoStatCard(null);
+    }
 
     if (currentMode === 'greenhill') {
         scene.background = new THREE.Color(0x1E86F8);
@@ -708,6 +716,130 @@ const tmpQuat = new THREE.Quaternion();
 const upVec = new THREE.Vector3(0, 1, 0);
 
 let nearestPrompt = null; // Contextual Chao Garden interaction prompt
+let carriedChaoId = null;
+let carriedFruitKind = null;
+let inspectChaoEntity = null;
+const chaoStatCardEl = document.getElementById('chao-stat-card');
+let lastStatCardKey = '';
+
+// Visual fruit mesh carried in front of Sonic when holding a fallen Garden Fruit!
+const sonicHeldFruit = new THREE.Group();
+{
+    const fb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xFB7185, emissive: 0x9F1239, emissiveIntensity: 0.4, roughness: 0.24 })
+    );
+    const fl = new THREE.Mesh(
+        new THREE.ConeGeometry(0.15, 0.34, 5),
+        new THREE.MeshStandardMaterial({ color: 0x22C55E, roughness: 0.5 })
+    );
+    fl.position.set(0.12, 0.48, 0);
+    fl.rotation.z = -0.8;
+    sonicHeldFruit.add(fb, fl);
+    sonicHeldFruit.position.set(0, 1.55, 1.25);
+    sonicHeldFruit.visible = false;
+    sonicModel.root.add(sonicHeldFruit);
+}
+
+chaoGarden.setOnChaoAteFruit((chaoData, kind) => {
+    const c = accountState.chao.find((x) => x.id === chaoData.id);
+    if (!c) return;
+    const prevRun = c.run || 1;
+    const prevFly = c.fly || 1;
+    c.run = Math.min(99, prevRun + 1);
+    c.fly = Math.min(99, prevFly + 1);
+    c.stamina = Math.min(99, (c.stamina || 10) + 1);
+    c.happiness = Math.min(100, (c.happiness || 70) + 12);
+    c.hunger = Math.min(100, (c.hunger || 70) + 30);
+    if (c.stage === 'child' && (c.swim + c.fly + c.run + c.power + c.stamina) >= 35) c.stage = 'adult';
+    saveLocalFallback();
+    chaoGarden.syncChaoList(accountState.chao);
+    updateAccountHud();
+    renderChaoModal();
+    audio.sfxChaoHappy();
+
+    if (prevRun < 5 && c.run >= 5) {
+        showToast(`${c.name} learned to WALK! 🏃✨`);
+    } else if (prevFly < 5 && c.fly >= 5) {
+        showToast(`${c.name} GREW WINGS & can FLY! 🪽✨`);
+    } else {
+        showToast(`${c.name}: Omnomnom! +1 RUN & +1 FLY ♥`);
+    }
+});
+
+function renderChaoStatCard(ce) {
+    if (!chaoStatCardEl) return;
+    if (currentMode !== 'chao' || !ce) {
+        chaoStatCardEl.classList.remove('show');
+        lastStatCardKey = '';
+        return;
+    }
+    const d = ce.data;
+    const isEgg = d.stage === 'egg';
+    const isCarried = carriedChaoId === d.id;
+    const canWalk = (d.run || 1) >= 5;
+    const canFly = (d.fly || 1) >= 5;
+    const stateLabel = isEgg
+        ? '🥚 Ready to Hatch!'
+        : isCarried
+            ? '🤲 Being Carried'
+            : ce.state === 'eating'
+                ? '🍓 Omnomnom! Eating!'
+                : ce.state === 'petted'
+                    ? '♥ Happy & Petted!'
+                    : ce.state === 'fly'
+                        ? '🪽 Flying!'
+                        : ce.state === 'walk'
+                            ? '🏃 Walking'
+                            : ce.state === 'crawl'
+                                ? '🐾 Crawling (RUN 5 = Walk)'
+                                : ce.state === 'seek_fruit'
+                                    ? '👀 Heading to Fruit!'
+                                    : (canFly ? '🪽 Resting · Winged' : canWalk ? '😊 Resting · Walker' : '😊 Resting · Crawler');
+    const key = `${d.id}|${d.stage}|${d.run}|${d.fly}|${d.swim}|${d.power}|${d.stamina}|${d.happiness}|${stateLabel}|${isCarried}|${Boolean(carriedFruitKind)}`;
+    if (key === lastStatCardKey) return;
+    lastStatCardKey = key;
+
+    const barRow = (lbl, val, col) => {
+        const pct = Math.min(100, Math.round((val / 20) * 100));
+        return `<div class="csc-row"><span class="csc-lbl">${lbl}</span><div class="csc-track"><div class="csc-fill" style="width:${pct}%;background:${col};"></div></div><span class="csc-val">${val}</span></div>`;
+    };
+    const tierBadge = isEgg ? 'EGG' : ((d.alignment || 0) >= 25 ? 'HERO' : (d.alignment || 0) <= -25 ? 'DARK' : d.stage.toUpperCase());
+    chaoStatCardEl.innerHTML = `
+        <div class="csc-head">
+            <span class="csc-name">${d.name}</span>
+            <span class="csc-badge">${tierBadge}</span>
+        </div>
+        ${barRow('RUN', d.run || 1, '#34D399')}
+        ${barRow('FLY', d.fly || 1, '#C084FC')}
+        ${barRow('SWIM', d.swim || 1, '#38BDF8')}
+        ${barRow('PWR', d.power || 1, '#FB923C')}
+        ${barRow('HP%', d.happiness || 70, '#FB7185')}
+        <div class="csc-state">${stateLabel}</div>
+        <div class="csc-actions">
+            ${isEgg
+                ? `<button class="csc-btn warm" data-csc="hatch">HATCH</button>`
+                : carriedFruitKind
+                    ? `<button class="csc-btn warm" data-csc="feed">GIVE FRUIT</button><button class="csc-btn" data-csc="pet">PET</button>`
+                    : `<button class="csc-btn warm" data-csc="pet">PET</button><button class="csc-btn" data-csc="carry">${isCarried ? 'DROP' : 'PICK UP'}</button>`
+            }
+        </div>
+    `;
+    chaoStatCardEl.classList.add('show');
+}
+
+if (chaoStatCardEl) {
+    chaoStatCardEl.addEventListener('pointerdown', (e) => {
+        const btn = e.target.closest('[data-csc]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        audio.init();
+        const act = btn.dataset.csc;
+        if (act === 'pet' || act === 'hatch' || act === 'feed') keys.interactPressed = true;
+        if (act === 'carry') keys.carryPressed = true;
+    });
+}
 
 function stepPhysics(dt, time) {
     if (portalCooldown > 0) portalCooldown -= dt;
@@ -1097,13 +1229,29 @@ function stepPhysics(dt, time) {
     } else {
         // --- 3D CHAO GARDEN INTERACTIONS ---
         nearestPrompt = null;
+        if (player.pettingTimer > 0) player.pettingTimer = Math.max(0, player.pettingTimer - dt);
 
-        // Check nearest Chao
+        // Check nearest Chao (wider radius 7.8u for stat card inspection!)
         let closestChao = null;
-        let closestDist = 5.5;
+        let closestDist = 7.8;
         for (const c of chaoGarden.chaoEntities) {
+            if (carriedChaoId && c.data.id === carriedChaoId) {
+                closestChao = c;
+                closestDist = 0;
+                break;
+            }
             const d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
             if (d < closestDist) { closestDist = d; closestChao = c; }
+        }
+        inspectChaoEntity = closestChao;
+
+        // Check nearest grounded dropped Fruit on the grass
+        let nearFruit = null;
+        let nearFruitDist = 4.2;
+        for (const df of chaoGarden.droppedFruits) {
+            if (!df.grounded) continue;
+            const d = Math.hypot(player.pos.x - df.x, player.pos.z - df.z);
+            if (d < nearFruitDist) { nearFruitDist = d; nearFruit = df; }
         }
 
         // Check Black Market Cottage Pavilion
@@ -1112,24 +1260,77 @@ function stepPhysics(dt, time) {
         // Check Fruit Palm Trees
         let nearTree = null;
         for (const ft of chaoGarden.fruitTrees) {
-            if (ft.hasFruit && Math.hypot(player.pos.x - ft.x, player.pos.z - ft.z) < 4.8) {
+            if (ft.hasFruit && Math.hypot(player.pos.x - ft.x, player.pos.z - ft.z) < 5.2) {
                 nearTree = ft;
                 break;
             }
         }
 
-        if (closestChao) {
+        const nearChaoInteract = closestChao && closestDist < 5.8;
+
+        if (carriedChaoId) {
+            const cc = chaoGarden.chaoEntities.find((x) => x.data.id === carriedChaoId);
+            nearestPrompt = {
+                type: 'drop_chao',
+                chao: cc ? cc.data : null,
+                label: cc ? `SET DOWN ${cc.data.name.toUpperCase()} [G]` : 'SET DOWN CHAO [G]'
+            };
+        } else if (carriedFruitKind && nearChaoInteract && closestChao.data.stage !== 'egg') {
+            nearestPrompt = {
+                type: 'hand_fruit',
+                chao: closestChao.data,
+                label: `GIVE FRUIT TO ${closestChao.data.name.toUpperCase()} [E]`
+            };
+        } else if (carriedFruitKind) {
+            nearestPrompt = { type: 'drop_fruit', label: 'DROP FRUIT [G]' };
+        } else if (nearFruit) {
+            nearestPrompt = { type: 'pickup_fruit', fruit: nearFruit, label: 'PICK UP FRUIT [E/G]' };
+        } else if (nearChaoInteract) {
             nearestPrompt = {
                 type: closestChao.data.stage === 'egg' ? 'hatch' : 'pet',
                 chao: closestChao.data,
-                label: closestChao.data.stage === 'egg' ? `HATCH ${closestChao.data.name.toUpperCase()}` : `PET ${closestChao.data.name.toUpperCase()}`
+                label: closestChao.data.stage === 'egg'
+                    ? `HATCH ${closestChao.data.name.toUpperCase()} [E]`
+                    : `PET ${closestChao.data.name.toUpperCase()} [E] · CARRY [G]`
             };
         } else if (shopDist < 9.5) {
-            nearestPrompt = { type: 'shop', label: 'OPEN BLACK MARKET' };
+            nearestPrompt = { type: 'shop', label: 'OPEN BLACK MARKET [E]' };
         } else if (nearTree) {
-            nearestPrompt = { type: 'tree', tree: nearTree, label: 'SHAKE FRUIT TREE' };
+            nearestPrompt = { type: 'tree', tree: nearTree, label: 'SHAKE FRUIT TREE [E]' };
         }
 
+        // Handle Carry / Drop ([G] key or Stat Card button)
+        if (keys.carryPressed) {
+            if (carriedChaoId) {
+                const cc = chaoGarden.chaoEntities.find((x) => x.data.id === carriedChaoId);
+                carriedChaoId = null;
+                if (cc) {
+                    const dx = player.pos.x + Math.sin(player.yaw) * 2.2;
+                    const dz = player.pos.z + Math.cos(player.yaw) * 2.2;
+                    cc.x = dx;
+                    cc.z = dz;
+                    cc.y = chaoGarden.getHeight(dx, dz);
+                    showToast(`Set ${cc.data.name} down gently!`);
+                }
+            } else if (carriedFruitKind) {
+                const dx = player.pos.x + Math.sin(player.yaw) * 2.0;
+                const dz = player.pos.z + Math.cos(player.yaw) * 2.0;
+                chaoGarden.dropFruitAt(dx, dz, carriedFruitKind);
+                carriedFruitKind = null;
+                showToast('Dropped Garden Fruit! Chao may eat it!');
+            } else if (nearFruit) {
+                carriedFruitKind = nearFruit.kind || 'fruit_garden';
+                chaoGarden.removeDroppedFruit(nearFruit);
+                audio.sfxRing();
+                showToast('Picked up Garden Fruit! Bring to a Chao!');
+            } else if (nearChaoInteract && closestChao.data.stage !== 'egg') {
+                carriedChaoId = closestChao.data.id;
+                audio.sfxChaoHappy();
+                showToast(`Holding ${closestChao.data.name}! Press [G] to set down.`);
+            }
+        }
+
+        // Handle Interact / Pet / Hand Fruit / Shake Tree ([E]/[P] or prompt tap)
         if (keys.interactPressed && nearestPrompt) {
             if (nearestPrompt.type === 'hatch') {
                 audio.sfxChaoHappy();
@@ -1138,20 +1339,39 @@ function stepPhysics(dt, time) {
                 showToast(`${nearestPrompt.chao.name} hatched!`);
             } else if (nearestPrompt.type === 'pet') {
                 audio.sfxChaoHappy();
+                player.pettingTimer = 1.05;
                 chaoGarden.celebrateChao(nearestPrompt.chao.id);
                 sendChaoAction({ action: 'pet', chaoId: nearestPrompt.chao.id });
                 showToast(`Petted ${nearestPrompt.chao.name}! ♥`);
+            } else if (nearestPrompt.type === 'hand_fruit') {
+                const kind = carriedFruitKind;
+                carriedFruitKind = null;
+                if (chaoGarden.startChaoEating(nearestPrompt.chao.id, kind)) {
+                    audio.sfxChaoHappy();
+                    showToast(`${nearestPrompt.chao.name}: Omnomnom! 🍓`);
+                }
+            } else if (nearestPrompt.type === 'pickup_fruit') {
+                carriedFruitKind = nearestPrompt.fruit.kind || 'fruit_garden';
+                chaoGarden.removeDroppedFruit(nearestPrompt.fruit);
+                audio.sfxRing();
+                showToast('Picked up Garden Fruit! Bring to a Chao!');
+            } else if (nearestPrompt.type === 'drop_chao') {
+                const cc = chaoGarden.chaoEntities.find((x) => x.data.id === carriedChaoId);
+                carriedChaoId = null;
+                if (cc) showToast(`Set ${cc.data.name} down gently!`);
             } else if (nearestPrompt.type === 'shop') {
                 openChaoModal('shop');
             } else if (nearestPrompt.type === 'tree') {
-                nearestPrompt.tree.hasFruit = false;
-                nearestPrompt.tree.cooldown = 18;
-                nearestPrompt.tree.fruitGroup.visible = false;
-                audio.sfxRing();
-                sendChaoAction({ action: 'harvest' });
-                showToast('Harvested +1 Garden Fruit!');
+                if (chaoGarden.shakeFruitTree(nearestPrompt.tree)) {
+                    audio.sfxRing();
+                    showToast('Shook the palm! Fruits fell to the ground! 🍓');
+                }
             }
         }
+
+        // Sync carried visual flags for Sonic
+        sonicHeldFruit.visible = Boolean(carriedFruitKind);
+        player.carrying = Boolean(carriedChaoId || carriedFruitKind);
 
         // Return to Green Hill Portal
         if (portalCooldown <= 0 && Math.hypot(player.pos.x - chaoGarden.portalPos.x, player.pos.z - chaoGarden.portalPos.z) < 3.4) {
@@ -1188,6 +1408,7 @@ function stepPhysics(dt, time) {
     keys.jumpPressed = false;
     keys.rollPressed = false;
     keys.interactPressed = false;
+    keys.carryPressed = false;
 }
 
 // ============================================================================
@@ -1627,7 +1848,14 @@ function animate(now) {
     const modalOpen = chaoModal.classList.contains('open');
     while (accumulator >= FIXED_DT) {
         totalTime += FIXED_DT;
-        activeWorld.update(FIXED_DT, totalTime, player.pos);
+        const carryInfo = (currentMode === 'chao' && carriedChaoId) ? {
+            chaoId: carriedChaoId,
+            x: player.pos.x + Math.sin(player.yaw) * 1.15,
+            y: player.pos.y + 2.25 + Math.sin(totalTime * 6.0) * 0.08,
+            z: player.pos.z + Math.cos(player.yaw) * 1.15,
+            yaw: player.yaw
+        } : null;
+        activeWorld.update(FIXED_DT, totalTime, player.pos, carryInfo);
         if (!modalOpen) stepPhysics(FIXED_DT, totalTime);
 
         // Update 3D FX particles
@@ -1705,6 +1933,7 @@ function animate(now) {
     } else {
         promptPill.classList.remove('show');
     }
+    renderChaoStatCard(currentMode === 'chao' ? inspectChaoEntity : null);
 
     composer.render();
 }

@@ -102,6 +102,39 @@
         }
         #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+        #chao-stat-card {
+            position: fixed; right: 14px; top: 66px; z-index: 26;
+            width: 226px; padding: 11px 13px; border-radius: 16px;
+            background: rgba(15, 23, 42, 0.88); border: 1.8px solid rgba(56, 189, 248, 0.7);
+            backdrop-filter: blur(10px); color: #F8FAFC;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+            opacity: 0; pointer-events: none; transform: translateX(12px);
+            transition: opacity 180ms ease, transform 180ms ease;
+        }
+        #chao-stat-card.show { opacity: 1; pointer-events: auto; transform: translateX(0); }
+        .csc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 6px; }
+        .csc-name { font-family: 'Chakra Petch', sans-serif; font-size: 15px; font-weight: 700; color: #FEF08A; }
+        .csc-badge { font-size: 9px; font-weight: 800; letter-spacing: 0.4px; padding: 2px 7px; border-radius: 999px; background: rgba(56,189,248,0.22); color: #7DD3FC; text-transform: uppercase; white-space: nowrap; }
+        .csc-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 10px; font-weight: 700; }
+        .csc-lbl { width: 34px; color: #CBD5E1; }
+        .csc-track { flex: 1; height: 6px; border-radius: 99px; background: rgba(148,163,184,0.22); overflow: hidden; }
+        .csc-fill { height: 100%; border-radius: 99px; }
+        .csc-val { width: 22px; text-align: right; color: #F8FAFC; font-variant-numeric: tabular-nums; }
+        .csc-state { margin-top: 7px; font-size: 10px; color: #F9A8D4; font-weight: 700; text-align: center; }
+        .csc-actions { display: flex; gap: 6px; margin-top: 8px; }
+        .csc-btn {
+            flex: 1; cursor: pointer; border: 1px solid rgba(255,255,255,0.22);
+            border-radius: 10px; padding: 5px 6px; font-size: 10px; font-weight: 800;
+            background: rgba(56, 189, 248, 0.24); color: #E0F2FE;
+            transition: transform 100ms ease, background 120ms ease;
+        }
+        .csc-btn:hover { background: rgba(56, 189, 248, 0.42); }
+        .csc-btn:active { transform: scale(0.96); }
+        .csc-btn.warm { background: rgba(251, 113, 133, 0.28); border-color: rgba(251, 113, 133, 0.58); color: #FFE4E6; }
+        @media (max-width: 720px) {
+            #chao-stat-card { width: 196px; top: 58px; right: 8px; padding: 9px 10px; }
+        }
+
         /* --- HIGH-SPEED ANIME/UTOPIA RADIAL SPEED LINES --- */
         #speed-lines {
             position: fixed; inset: 0; pointer-events: none; z-index: 12; opacity: 0;
@@ -322,13 +355,15 @@
     <div id="homing-reticle"></div>
     <div id="prompt-pill">PET CHEESE</div>
     <div id="toast"></div>
+    <div id="chao-stat-card"></div>
 
     <div class="desktop-hint">
         <kbd>WASD</kbd>/<kbd>ARROWS</kbd> Run &nbsp;·&nbsp;
         <kbd>SPACE</kbd> Jump &amp; Homing Attack &nbsp;·&nbsp;
         <kbd>SHIFT</kbd> Roll / Spin Dash &nbsp;·&nbsp;
         <kbd>DRAG</kbd> Camera &nbsp;·&nbsp;
-        <kbd>E</kbd>/<kbd>P</kbd> Pet Chao
+        <kbd>E</kbd>/<kbd>P</kbd> Interact / Pet &nbsp;·&nbsp;
+        <kbd>G</kbd> Pick Up / Drop
     </div>
 
     <!-- Mobile Touch Controls (Floating Thumbstick + Tactile Buttons) -->

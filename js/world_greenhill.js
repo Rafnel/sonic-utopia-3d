@@ -50,8 +50,10 @@ export const WORLD_POIS = [
     { id: 'portal',  name: 'Chao Garden Portal',     biome: 'grass',  x: 18,    z: 10,    icon: '🥚' },
     { id: 'volcano', name: 'Mount Magma & Lavafalls',biome: 'lava',   x: 1580,  z: -80,   icon: '🌋' },
     { id: 'crater',  name: 'Magma Speed Crater',     biome: 'lava',   x: 1560,  z: 480,   icon: '🔥' },
+    { id: 'cinder',  name: 'Cinder Cone Ridge',      biome: 'lava',   x: 1960,  z: -260,  icon: '☄️' },
     { id: 'halfpipe',name: 'Obsidian Half-Pipe',     biome: 'lava',   x: 740,   z: -220,  icon: '⚡' },
     { id: 'summit',  name: 'Frost Summit Peak',      biome: 'snow',   x: 0,     z: -1820, icon: '❄️' },
+    { id: 'glacier', name: 'Glacier Crystal Valley', biome: 'snow',   x: -460,  z: -1180, icon: '💎' },
     { id: 'alpine',  name: 'Snowpine Ridge',         biome: 'snow',   x: 0,     z: -980,  icon: '🏔️' },
     { id: 'jungle',  name: 'Rainforest Temple Arch', biome: 'jungle', x: 0,     z: 1060,  icon: '🌴' },
     { id: 'dunes',   name: 'Emerald Jungle Summit',  biome: 'jungle', x: 0,     z: 1780,  icon: '🌧️' },
@@ -187,6 +189,40 @@ export function getGreenHillHeight(x, z) {
         if (neFar < 1.2) h += 74 * Math.pow(Math.max(0, 1 - neFar / 1.2), 1.35);
         const nwFar = Math.hypot((x + 1280) / 260, (z + 1180) / 260);
         if (nwFar < 1.2) h += 76 * Math.pow(Math.max(0, 1 - nwFar / 1.2), 1.35);
+    }
+
+    // 9B. Extra Volcanic Cinder Cones & Rolling Lava Hills (East Lava) + Alpine Snow Peaks & Glacier Ridges (North Snow)!
+    {
+        // East Lava rolling hills & cinder cones for big jumps and high-speed carving
+        const lavaHills = [
+            [1060, -380, 165, 52],
+            [1140,  260, 175, 48],
+            [1960, -260, 190, 62],
+            [1940,  340, 185, 56],
+            [1340, -680, 170, 54],
+            [1320,  860, 175, 48],
+            [2160,   40, 180, 58]
+        ];
+        for (const [lx, lz, lr, lh] of lavaHills) {
+            const d = Math.hypot((x - lx) / lr, (z - lz) / lr);
+            if (d < 1.2) h += lh * Math.pow(Math.max(0, 1 - d / 1.2), 1.35);
+        }
+
+        // North Snow alpine peaks, ski hills & twin glacier ridges
+        const snowHills = [
+            [-460, -1180, 195, 62],
+            [ 460, -1180, 195, 62],
+            [-580, -1720, 220, 78],
+            [ 580, -1720, 220, 78],
+            [-260, -1420, 150, 44],
+            [ 260, -1420, 150, 44],
+            [-920, -1480, 210, 68],
+            [ 920, -1480, 210, 68]
+        ];
+        for (const [sx, sz, sr, sh] of snowHills) {
+            const d = Math.hypot((x - sx) / sr, (z - sz) / sr);
+            if (d < 1.2) h += sh * Math.pow(Math.max(0, 1 - d / 1.2), 1.35);
+        }
     }
 
     // Guarantee ZERO inland water anywhere inside the island!
@@ -1280,135 +1316,235 @@ export function buildGreenHillWorld(scene, textures) {
         root.add(cg);
     }
 
-    // 5. 14 Scenic Iconic Green Hill Checkerboard Stone Arches framing inner & outer speed routes!
+    // 5. 28 Biome-Themed Scenic Arches framing inner & outer speed routes across all 4 biomes!
     const archSpecs = [
-        // Inner ring
-        { x: 215,  z: -85,  rotY: 0.4,  r: 18 },
-        { x: -225, z: -95,  rotY: -0.3, r: 19 },
-        { x: 160,  z: 165,  rotY: 0.75, r: 17 },
-        { x: -175, z: 165,  rotY: -0.7, r: 17 },
-        { x: 185,  z: -245, rotY: 0.65, r: 18 },
-        { x: -195, z: -245, rotY: -0.6, r: 18 },
-        // Outer 2x highways & canyons
-        { x: 0,    z: -620, rotY: 0.0,  r: 24 }, // North Alpine Highway Arch
-        { x: 0,    z: 520,  rotY: 0.0,  r: 22 }, // South Grand Dunes Arch
-        { x: 540,  z: 10,   rotY: 1.57, r: 22 }, // East Speedway Arch
-        { x: -520, z: 10,   rotY: 1.57, r: 22 }, // West Plateau Arch
-        { x: 460,  z: -410, rotY: 0.78, r: 21 }, // Outer NE Highland Arch
-        { x: -460, z: -410, rotY: -0.78,r: 21 }, // Outer NW Highland Arch
-        { x: 420,  z: 440,  rotY: -0.75,r: 21 }, // Outer SE Dunes Arch
-        { x: -420, z: 440,  rotY: 0.75, r: 21 }  // Outer SW Dunes Arch
+        // Inner Green Hill ring
+        { x: 215,   z: -85,   rotY: 0.4,  r: 18 },
+        { x: -225,  z: -95,   rotY: -0.3, r: 19 },
+        { x: 160,   z: 165,   rotY: 0.75, r: 17 },
+        { x: -175,  z: 165,   rotY: -0.7, r: 17 },
+        { x: 185,   z: -245,  rotY: 0.65, r: 18 },
+        { x: -195,  z: -245,  rotY: -0.6, r: 18 },
+        // Mid highways
+        { x: 0,     z: -620,  rotY: 0.0,  r: 24 },
+        { x: 0,     z: 520,   rotY: 0.0,  r: 22 },
+        { x: 540,   z: 10,    rotY: 1.57, r: 22 },
+        { x: -520,  z: 10,    rotY: 1.57, r: 22 },
+        { x: 460,   z: -410,  rotY: 0.78, r: 21 },
+        { x: -460,  z: -410,  rotY: -0.78,r: 21 },
+        { x: 420,   z: 440,   rotY: -0.75,r: 21 },
+        { x: -420,  z: 440,   rotY: 0.75, r: 21 },
+        // East Lava Biome Obsidian Arches (Volcano Approach, Half-Pipe, Crater & Badlands!)
+        { x: 740,   z: -220,  rotY: 0.0,  r: 26 },
+        { x: 960,   z: 10,    rotY: 1.57, r: 25 },
+        { x: 1240,  z: -60,   rotY: 1.57, r: 28 },
+        { x: 1560,  z: 240,   rotY: 0.0,  r: 26 },
+        { x: 1920,  z: 40,    rotY: 1.57, r: 25 },
+        { x: 1120,  z: -420,  rotY: 0.65, r: 24 },
+        // North Snow Biome Glacial Ice Arches (Snowpine Ridge, Glacier Valley & Frost Summit!)
+        { x: 0,     z: -980,  rotY: 0.0,  r: 26 },
+        { x: 0,     z: -1420, rotY: 0.0,  r: 28 },
+        { x: 0,     z: -1780, rotY: 0.0,  r: 26 },
+        { x: -460,  z: -1180, rotY: -0.45,r: 24 },
+        { x: 460,   z: -1180, rotY: 0.45, r: 24 },
+        // South Jungle & Far West Arches
+        { x: 0,     z: 1060,  rotY: 0.0,  r: 26 },
+        { x: 0,     z: 1560,  rotY: 0.0,  r: 26 },
+        { x: -1180, z: 10,    rotY: 1.57, r: 25 }
     ];
+    const lavaArchMat = new THREE.MeshStandardMaterial({ color: 0x221B1B, roughness: 0.90 });
+    const lavaTrimMat = new THREE.MeshStandardMaterial({ color: 0xFF5511, emissive: 0xCC2200, emissiveIntensity: 0.9, roughness: 0.35 });
+    const snowArchMat = new THREE.MeshStandardMaterial({ color: 0x5A7B9C, roughness: 0.68 });
+    const snowCapMat  = new THREE.MeshStandardMaterial({ color: 0xEEF6FF, roughness: 0.55 });
+    const jungleArchMat = new THREE.MeshStandardMaterial({ color: 0x3A4738, roughness: 0.85 });
+    const jungleCapMat  = new THREE.MeshStandardMaterial({ color: 0x1E7E36, roughness: 0.72 });
+
     for (const a of archSpecs) {
         const ay = getGreenHillHeight(a.x, a.z);
+        const bw = getBiomeWeights(a.x, a.z);
+        const bodyMat = bw.lava > 0.42 ? lavaArchMat : bw.snow > 0.42 ? snowArchMat : bw.jungle > 0.42 ? jungleArchMat : peakRockMat;
+        const capMat  = bw.lava > 0.42 ? lavaTrimMat : bw.snow > 0.42 ? snowCapMat  : bw.jungle > 0.42 ? jungleCapMat  : peakCapMat;
         const ag = new THREE.Group();
         ag.position.set(a.x, ay - 2, a.z);
         ag.rotation.y = a.rotY;
-        const archMesh = new THREE.Mesh(
-            new THREE.TorusGeometry(a.r, 3.8, 10, 22, Math.PI),
-            peakRockMat
-        );
+        const archMesh = new THREE.Mesh(new THREE.TorusGeometry(a.r, 3.8, 10, 22, Math.PI), bodyMat);
         archMesh.castShadow = true;
         archMesh.receiveShadow = true;
-        const archGrass = new THREE.Mesh(
-            new THREE.TorusGeometry(a.r + 3.4, 1.5, 8, 22, Math.PI),
-            peakCapMat
-        );
-        ag.add(archMesh, archGrass);
+        const archCap = new THREE.Mesh(new THREE.TorusGeometry(a.r + 3.4, 1.5, 8, 22, Math.PI), capMat);
+        ag.add(archMesh, archCap);
         root.add(ag);
     }
 
-    // 6. 26 Floating Checkerboard Sky Platforms across inner & outer regions!
+    // 5B. NORTH SNOW BIOME LANDMARKS: 85 Luminous Glacial Ice Crystal Spires scattered across the alpine tundra!
+    const iceCrystalGeo = new THREE.ConeGeometry(2.8, 16, 5);
+    iceCrystalGeo.translate(0, 7.2, 0);
+    const iceCrystalMat = new THREE.MeshStandardMaterial({
+        color: 0xBAE6FD,
+        emissive: 0x0EA5E9,
+        emissiveIntensity: 0.42,
+        roughness: 0.16,
+        metalness: 0.15
+    });
+    const iceCoords = [];
+    for (let i = 0; i < 110; i++) {
+        const ix = -1250 + ((i * 317) % 2500);
+        const iz = -680 - ((i * 229) % 1620);
+        if (Math.hypot(ix, iz) > WORLD_RADIUS - 180) continue;
+        if (Math.abs(ix) < 38) continue;
+        const bw = getBiomeWeights(ix, iz);
+        if (bw.snow < 0.45) continue;
+        iceCoords.push({ x: ix, y: getGreenHillHeight(ix, iz) - 0.8, z: iz, ry: i * 1.1, rx: ((i % 3) - 1) * 0.14, s: 0.75 + (i % 5) * 0.34 });
+    }
+    if (iceCoords.length > 0) {
+        const iceInst = new THREE.InstancedMesh(iceCrystalGeo, iceCrystalMat, iceCoords.length);
+        iceInst.castShadow = true;
+        iceInst.receiveShadow = true;
+        for (let i = 0; i < iceCoords.length; i++) {
+            const p = iceCoords[i];
+            nDummy.position.set(p.x, p.y, p.z);
+            nDummy.rotation.set(p.rx, p.ry, 0);
+            nDummy.scale.set(p.s, p.s * 1.2, p.s);
+            nDummy.updateMatrix();
+            iceInst.setMatrixAt(i, nDummy.matrix);
+        }
+        iceInst.instanceMatrix.needsUpdate = true;
+        root.add(iceInst);
+    }
+
+    // 6. 44 Floating Biome-Themed Sky Platforms across Green Hill, Lava, Snow, and Jungle!
     const platforms = [
-        // Inner West & East
-        { x: -135, y: 38, z: -75,  w: 24, d: 24 },
-        { x: -82,  y: 28, z: -102, w: 18, d: 18 },
-        { x: 115,  y: 26, z: -135, w: 22, d: 18 },
-        { x: 54,   y: 20, z: -48,  w: 16, d: 16 },
+        // Inner West & East Green Hill
+        { x: -135,  y: 38,  z: -75,   w: 24, d: 24 },
+        { x: -82,   y: 28,  z: -102,  w: 18, d: 18 },
+        { x: 115,   y: 26,  z: -135,  w: 22, d: 18 },
+        { x: 54,    y: 20,  z: -48,   w: 16, d: 16 },
         // Outer West Mesas & Far West Plateau
-        { x: -245, y: 40, z: -95,  w: 20, d: 20 },
-        { x: -320, y: 54, z: -115, w: 28, d: 28 },
-        { x: -380, y: 44, z: -165, w: 20, d: 20 },
-        { x: -660, y: 66, z: -155, w: 26, d: 26 },
-        { x: -750, y: 74, z: -210, w: 30, d: 30 },
-        // Outer East Half-Pipe & Far East Crater Sky Decks
-        { x: 310,  y: 38, z: -110, w: 24, d: 24 },
-        { x: 365,  y: 30, z: -45,  w: 20, d: 20 },
-        { x: 760,  y: 44, z: 220,  w: 30, d: 30 },
-        { x: 840,  y: 54, z: 145,  w: 22, d: 22 },
-        // North Summit & Far North Alpine Mega-Peak Sky Decks
-        { x: 0,    y: 66, z: -455, w: 26, d: 26 },
-        { x: -55,  y: 40, z: -380, w: 18, d: 18 },
-        { x: 58,   y: 40, z: -380, w: 18, d: 18 },
-        { x: 0,    y: 94, z: -860, w: 32, d: 32 },
-        { x: -95,  y: 64, z: -760, w: 22, d: 22 },
-        { x: 95,   y: 64, z: -760, w: 22, d: 22 },
-        // South & Far South Grand Dunes Sky Platforms
-        { x: 240,  y: 46, z: 255,  w: 22, d: 22 },
-        { x: -250, y: 44, z: 245,  w: 22, d: 22 },
-        { x: 0,    y: 68, z: 780,  w: 28, d: 28 },
-        { x: 540,  y: 62, z: 620,  w: 26, d: 26 },
-        { x: -540, y: 62, z: 620,  w: 26, d: 26 },
+        { x: -245,  y: 40,  z: -95,   w: 20, d: 20 },
+        { x: -320,  y: 54,  z: -115,  w: 28, d: 28 },
+        { x: -380,  y: 44,  z: -165,  w: 20, d: 20 },
+        { x: -660,  y: 66,  z: -155,  w: 26, d: 26 },
+        { x: -750,  y: 74,  z: -210,  w: 30, d: 30 },
+        { x: -1520, y: 88,  z: -340,  w: 34, d: 34 },
+        // East Lava Sky Decks (Half-Pipe, Volcanic Foothills, Mount Magma Rim & Magma Crater!)
+        { x: 310,   y: 38,  z: -110,  w: 24, d: 24 },
+        { x: 365,   y: 30,  z: -45,   w: 20, d: 20 },
+        { x: 740,   y: 56,  z: -220,  w: 30, d: 30 },
+        { x: 1060,  y: 84,  z: -380,  w: 30, d: 30 },
+        { x: 1140,  y: 78,  z: 260,   w: 28, d: 28 },
+        { x: 1260,  y: 74,  z: -80,   w: 28, d: 28 },
+        { x: 1560,  y: 68,  z: 480,   w: 34, d: 34 },
+        { x: 1680,  y: 82,  z: 360,   w: 24, d: 24 },
+        { x: 1960,  y: 92,  z: -260,  w: 30, d: 30 },
+        { x: 1940,  y: 84,  z: 340,   w: 28, d: 28 },
+        { x: 1340,  y: 82,  z: -680,  w: 28, d: 28 },
+        // North Snow Alpine Sky Decks (Snowpine Ridge, Twin Peaks & Frost Summit!)
+        { x: 0,     y: 66,  z: -455,  w: 26, d: 26 },
+        { x: -55,   y: 40,  z: -380,  w: 18, d: 18 },
+        { x: 58,    y: 40,  z: -380,  w: 18, d: 18 },
+        { x: 0,     y: 94,  z: -980,  w: 32, d: 32 },
+        { x: -120,  y: 68,  z: -880,  w: 24, d: 24 },
+        { x: 120,   y: 68,  z: -880,  w: 24, d: 24 },
+        { x: -460,  y: 92,  z: -1180, w: 30, d: 30 },
+        { x: 460,   y: 92,  z: -1180, w: 30, d: 30 },
+        { x: 0,     y: 76,  z: -1420, w: 30, d: 30 },
+        { x: -580,  y: 108, z: -1720, w: 32, d: 32 },
+        { x: 580,   y: 108, z: -1720, w: 32, d: 32 },
+        { x: 0,     y: 142, z: -1820, w: 36, d: 36 },
+        { x: -150,  y: 105, z: -1680, w: 24, d: 24 },
+        { x: 150,   y: 105, z: -1680, w: 24, d: 24 },
+        // South Jungle Sky Platforms
+        { x: 240,   y: 46,  z: 255,   w: 22, d: 22 },
+        { x: -250,  y: 44,  z: 245,   w: 22, d: 22 },
+        { x: 0,     y: 68,  z: 780,   w: 28, d: 28 },
+        { x: 540,   y: 62,  z: 620,   w: 26, d: 26 },
+        { x: -540,  y: 62,  z: 620,   w: 26, d: 26 },
+        { x: 0,     y: 96,  z: 1780,  w: 34, d: 34 },
+        { x: 1050,  y: 88,  z: 1320,  w: 30, d: 30 },
         // Far NE & NW Highlands
-        { x: 640,  y: 72, z: -580, w: 28, d: 28 },
-        { x: -640, y: 72, z: -580, w: 28, d: 28 }
+        { x: 640,   y: 72,  z: -580,  w: 28, d: 28 },
+        { x: -640,  y: 72,  z: -580,  w: 28, d: 28 }
     ];
     const platSoilMat = new THREE.MeshStandardMaterial({ map: textures.checkerSoil, roughness: 0.8 });
     const platCapMat = new THREE.MeshStandardMaterial({ color: 0x2DD43B, roughness: 0.7 });
     for (const p of platforms) {
-        const block = new THREE.Mesh(new THREE.BoxGeometry(p.w, 4.2, p.d), platSoilMat);
+        const bw = getBiomeWeights(p.x, p.z);
+        const bMat = bw.lava > 0.42 ? lavaArchMat : bw.snow > 0.42 ? snowArchMat : bw.jungle > 0.42 ? jungleArchMat : platSoilMat;
+        const cMat = bw.lava > 0.42 ? lavaTrimMat : bw.snow > 0.42 ? snowCapMat  : bw.jungle > 0.42 ? jungleCapMat  : platCapMat;
+        const block = new THREE.Mesh(new THREE.BoxGeometry(p.w, 4.2, p.d), bMat);
         block.position.set(p.x, p.y - 2.1, p.z);
         block.castShadow = true;
         block.receiveShadow = true;
         root.add(block);
 
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(p.w + 0.7, 0.95, p.d + 0.7), platCapMat);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(p.w + 0.7, 0.95, p.d + 0.7), cMat);
         cap.position.set(p.x, p.y + 0.2, p.z);
         cap.receiveShadow = true;
         root.add(cap);
     }
 
-    // 7. 34 Speed Dash Panels pointing down every highway, canyon, bowl & summit!
+    // 7. 58 Speed Dash Panels blasting Sonic across every highway, lava canyon, snow glacier & summit!
     const dashPads = [
-        // North Grand Speedway (Spawn -> Summit -> Far North Alpine Peak)
-        { x: 0,    z: -32,  dirX: 0,     dirZ: -1,    power: 58 },
-        { x: -6,   z: -62,  dirX: 0,     dirZ: -1,    power: 64 },
-        { x: 0,    z: -195, dirX: 0,     dirZ: -1,    power: 64 },
-        { x: -7,   z: -286, dirX: 0,     dirZ: -1,    power: 68 },
-        { x: 0,    z: -385, dirX: 0,     dirZ: -1,    power: 68 },
-        { x: 0,    z: -560, dirX: 0,     dirZ: -1,    power: 72 },
-        { x: 0,    z: -720, dirX: 0,     dirZ: -1,    power: 76 },
-        { x: 18,   z: -835, dirX: 0,     dirZ: 1,     power: 78 }, // Mega downhill launch back south!
-        // South Grand Speedway
-        { x: 0,    z: 68,   dirX: 0,     dirZ: 1,     power: 58 },
-        { x: -6,   z: 198,  dirX: 0,     dirZ: 1,     power: 64 },
-        { x: 0,    z: 340,  dirX: 0,     dirZ: 1,     power: 68 },
-        { x: 0,    z: 520,  dirX: 0,     dirZ: 1,     power: 72 },
-        { x: 0,    z: 680,  dirX: 0,     dirZ: 1,     power: 74 },
-        // East Speedway, Bowl, Half-Pipe & Far East Crater
-        { x: 42,   z: -22,  dirX: 0.85,  dirZ: -0.52, power: 58 },
-        { x: 115,  z: -60,  dirX: 0.96,  dirZ: -0.25, power: 66 },
-        { x: 255,  z: -95,  dirX: 0.96,  dirZ: -0.25, power: 68 },
-        { x: 310,  z: -40,  dirX: 0,     dirZ: -1,    power: 72 },
-        { x: 440,  z: 10,   dirX: 1,     dirZ: 0,     power: 72 },
-        { x: 640,  z: 10,   dirX: 1,     dirZ: 0,     power: 74 },
-        { x: 760,  z: 140,  dirX: 0,     dirZ: 1,     power: 76 },
-        { x: 850,  z: 220,  dirX: -1,    dirZ: 0,     power: 74 },
+        // North Grand Speedway -> Snowpine Ridge -> Frost Summit Peak (-1820)
+        { x: 0,     z: -32,   dirX: 0,     dirZ: -1,    power: 58 },
+        { x: -6,    z: -62,   dirX: 0,     dirZ: -1,    power: 64 },
+        { x: 0,     z: -195,  dirX: 0,     dirZ: -1,    power: 64 },
+        { x: -7,    z: -286,  dirX: 0,     dirZ: -1,    power: 68 },
+        { x: 0,     z: -385,  dirX: 0,     dirZ: -1,    power: 68 },
+        { x: 0,     z: -560,  dirX: 0,     dirZ: -1,    power: 72 },
+        { x: 0,     z: -760,  dirX: 0,     dirZ: -1,    power: 76 },
+        { x: 0,     z: -1080, dirX: 0,     dirZ: -1,    power: 78 },
+        { x: 0,     z: -1360, dirX: 0,     dirZ: -1,    power: 80 },
+        { x: 0,     z: -1620, dirX: 0,     dirZ: -1,    power: 82 },
+        { x: 24,    z: -1780, dirX: 0,     dirZ: 1,     power: 86 }, // Mega alpine downhill launch back south!
+        { x: -420,  z: -1120, dirX: 0.6,   dirZ: -0.8,  power: 76 },
+        { x: 420,   z: -1120, dirX: -0.6,  dirZ: -0.8,  power: 76 },
+        { x: -540,  z: -1580, dirX: 0.75,  dirZ: -0.66, power: 78 },
+        { x: 540,   z: -1580, dirX: -0.75, dirZ: -0.66, power: 78 },
+        // South Jungle Grand Speedway
+        { x: 0,     z: 68,    dirX: 0,     dirZ: 1,     power: 58 },
+        { x: -6,    z: 198,   dirX: 0,     dirZ: 1,     power: 64 },
+        { x: 0,     z: 340,   dirX: 0,     dirZ: 1,     power: 68 },
+        { x: 0,     z: 520,   dirX: 0,     dirZ: 1,     power: 72 },
+        { x: 0,     z: 780,   dirX: 0,     dirZ: 1,     power: 76 },
+        { x: 0,     z: 1120,  dirX: 0,     dirZ: 1,     power: 78 },
+        { x: 0,     z: 1480,  dirX: 0,     dirZ: 1,     power: 80 },
+        // East Lava Speedway, Obsidian Half-Pipe, Mount Magma Approach & Magma Crater!
+        { x: 42,    z: -22,   dirX: 0.85,  dirZ: -0.52, power: 58 },
+        { x: 180,   z: -90,   dirX: 0.96,  dirZ: -0.25, power: 66 },
+        { x: 440,   z: 10,    dirX: 1,     dirZ: 0,     power: 72 },
+        { x: 640,   z: 10,    dirX: 1,     dirZ: 0,     power: 74 },
+        { x: 740,   z: -120,  dirX: 0,     dirZ: -1,    power: 76 },
+        { x: 740,   z: -320,  dirX: 0.65,  dirZ: 0.76,  power: 76 },
+        { x: 880,   z: 10,    dirX: 1,     dirZ: 0,     power: 78 },
+        { x: 1120,  z: -30,   dirX: 1,     dirZ: -0.1,  power: 80 },
+        { x: 1280,  z: -80,   dirX: 0.95,  dirZ: 0.30,  power: 80 },
+        { x: 1180,  z: 280,   dirX: 0.86,  dirZ: 0.50,  power: 78 },
+        { x: 1420,  z: 420,   dirX: 0.78,  dirZ: 0.62,  power: 80 },
+        { x: 1560,  z: 360,   dirX: 0,     dirZ: 1,     power: 82 },
+        { x: 1680,  z: 480,   dirX: -1,    dirZ: 0,     power: 80 },
+        { x: 1880,  z: 160,   dirX: 0.25,  dirZ: -0.96, power: 80 },
+        { x: 1920,  z: -180,  dirX: -0.7,  dirZ: -0.7,  power: 80 },
+        { x: 1380,  z: -560,  dirX: 0.45,  dirZ: 0.89,  power: 78 },
         // West Mesas & Far West Plateau Highway
-        { x: -48,  z: -24,  dirX: -0.85, dirZ: -0.52, power: 58 },
-        { x: -195, z: -85,  dirX: -0.95, dirZ: -0.30, power: 64 },
-        { x: -420, z: 10,   dirX: -1,    dirZ: 0,     power: 70 },
-        { x: -620, z: 10,   dirX: -1,    dirZ: 0,     power: 74 },
-        { x: -720, z: -90,  dirX: 0,     dirZ: -1,    power: 74 },
+        { x: -48,   z: -24,   dirX: -0.85, dirZ: -0.52, power: 58 },
+        { x: -195,  z: -85,   dirX: -0.95, dirZ: -0.30, power: 64 },
+        { x: -420,  z: 10,    dirX: -1,    dirZ: 0,     power: 70 },
+        { x: -720,  z: 10,    dirX: -1,    dirZ: 0,     power: 76 },
+        { x: -1120, z: -60,   dirX: -0.92, dirZ: -0.38, power: 78 },
+        { x: -1460, z: -260,  dirX: -0.7,  dirZ: -0.7,  power: 80 },
         // Diagonal Exploration Highways (Inner & Outer NE, NW, SE, SW)
-        { x: 135,  z: -185, dirX: 0.71,  dirZ: -0.71, power: 64 },
-        { x: -145, z: -185, dirX: -0.71, dirZ: -0.71, power: 64 },
-        { x: 130,  z: 135,  dirX: 0.71,  dirZ: 0.71,  power: 64 },
-        { x: -135, z: 135,  dirX: -0.71, dirZ: 0.71,  power: 64 },
-        { x: 420,  z: -390, dirX: 0.71,  dirZ: -0.71, power: 72 },
-        { x: -420, z: -390, dirX: -0.71, dirZ: -0.71, power: 72 },
-        { x: 390,  z: 420,  dirX: 0.71,  dirZ: 0.71,  power: 72 },
-        { x: -390, z: 420,  dirX: -0.71, dirZ: 0.71,  power: 72 }
+        { x: 135,   z: -185,  dirX: 0.71,  dirZ: -0.71, power: 64 },
+        { x: -145,  z: -185,  dirX: -0.71, dirZ: -0.71, power: 64 },
+        { x: 130,   z: 135,   dirX: 0.71,  dirZ: 0.71,  power: 64 },
+        { x: -135,  z: 135,   dirX: -0.71, dirZ: 0.71,  power: 64 },
+        { x: 420,   z: -390,  dirX: 0.71,  dirZ: -0.71, power: 72 },
+        { x: -420,  z: -390,  dirX: -0.71, dirZ: -0.71, power: 72 },
+        { x: 390,   z: 420,   dirX: 0.71,  dirZ: 0.71,  power: 72 },
+        { x: -390,  z: 420,   dirX: -0.71, dirZ: 0.71,  power: 72 },
+        { x: 920,   z: -820,  dirX: 0.71,  dirZ: -0.71, power: 78 },
+        { x: -920,  z: -820,  dirX: -0.71, dirZ: -0.71, power: 78 },
+        { x: 880,   z: 880,   dirX: 0.71,  dirZ: 0.71,  power: 78 },
+        { x: -880,  z: 880,   dirX: -0.71, dirZ: 0.71,  power: 78 }
     ];
     const dashMat = new THREE.MeshStandardMaterial({
         map: textures.dashPanel,
@@ -1428,38 +1564,68 @@ export function buildGreenHillWorld(scene, textures) {
         dp.cooldown = 0;
     }
 
-    // 8. 30 Red & Yellow 3D Springs launching onto mesas, bowls, dunes, and sky platforms!
+    // 8. 56 Red & Yellow 3D Springs launching onto lava cinder cones, volcano rims, snow peaks & sky platforms!
     const springs = [
-        { x: -95,  z: -54,  power: 46 },
-        { x: -112, z: -96,  power: 46 },
-        { x: -270, z: -98,  power: 54 },
-        { x: -348, z: -135, power: 52 },
-        { x: -610, z: -140, power: 58 },
-        { x: -720, z: -245, power: 60 },
-        { x: 58,   z: -36,  power: 40 },
-        { x: 115,  z: -110, power: 50 },
-        { x: 265,  z: -115, power: 54 },
-        { x: 355,  z: -115, power: 54 },
-        { x: 690,  z: 220,  power: 58 },
-        { x: 830,  z: 220,  power: 58 },
-        { x: 760,  z: 295,  power: 58 },
-        { x: 22,   z: -168, power: 50 },
-        { x: -24,  z: -395, power: 56 },
-        { x: 28,   z: -430, power: 58 },
-        { x: -45,  z: -740, power: 62 },
-        { x: 45,   z: -740, power: 62 },
-        { x: 0,    z: -910, power: 64 },
-        { x: -26,  z: 28,   power: 38 },
-        { x: 210,  z: 225,  power: 52 },
-        { x: -220, z: 215,  power: 52 },
-        { x: 490,  z: 580,  power: 58 },
-        { x: -490, z: 580,  power: 58 },
-        { x: 0,    z: 710,  power: 60 },
-        { x: 265,  z: -285, power: 52 },
-        { x: -265, z: -285, power: 52 },
-        { x: 585,  z: -535, power: 60 },
-        { x: -585, z: -535, power: 60 },
-        { x: 0,    z: 860,  power: 58 }
+        // Green Hill & West Mesas
+        { x: -95,   z: -54,   power: 46 },
+        { x: -112,  z: -96,   power: 46 },
+        { x: -270,  z: -98,   power: 54 },
+        { x: -348,  z: -135,  power: 52 },
+        { x: -610,  z: -140,  power: 58 },
+        { x: -720,  z: -245,  power: 60 },
+        { x: -1440, z: -290,  power: 66 },
+        { x: 58,    z: -36,   power: 40 },
+        { x: 180,   z: -110,  power: 52 },
+        // East Lava Springs (Obsidian Half-Pipe, Cinder Cones, Mount Magma Base & Magma Crater!)
+        { x: 685,   z: -220,  power: 58 },
+        { x: 795,   z: -220,  power: 58 },
+        { x: 1010,  z: -340,  power: 64 },
+        { x: 1090,  z: 220,   power: 62 },
+        { x: 1220,  z: -80,   power: 66 },
+        { x: 1320,  z: -80,   power: 70 },
+        { x: 1580,  z: -380,  power: 68 },
+        { x: 1580,  z: 220,   power: 68 },
+        { x: 1460,  z: 480,   power: 64 },
+        { x: 1660,  z: 480,   power: 64 },
+        { x: 1560,  z: 590,   power: 64 },
+        { x: 1890,  z: -220,  power: 68 },
+        { x: 1880,  z: 300,   power: 64 },
+        { x: 1300,  z: -620,  power: 64 },
+        { x: 2080,  z: 40,    power: 66 },
+        // North Snow Springs (Snowpine Ridge, Twin Alpine Peaks, Glacier Valley & Frost Summit!)
+        { x: 22,    z: -168,  power: 50 },
+        { x: -24,   z: -395,  power: 56 },
+        { x: 28,    z: -430,  power: 58 },
+        { x: -55,   z: -860,  power: 64 },
+        { x: 55,    z: -860,  power: 64 },
+        { x: 0,     z: -1060, power: 68 },
+        { x: -410,  z: -1120, power: 66 },
+        { x: 410,   z: -1120, power: 66 },
+        { x: -210,  z: -1380, power: 62 },
+        { x: 210,   z: -1380, power: 62 },
+        { x: 0,     z: -1490, power: 66 },
+        { x: -520,  z: -1650, power: 72 },
+        { x: 520,   z: -1650, power: 72 },
+        { x: -90,   z: -1720, power: 74 },
+        { x: 90,    z: -1720, power: 74 },
+        { x: 0,     z: -1940, power: 72 },
+        { x: -860,  z: -1420, power: 68 },
+        { x: 860,   z: -1420, power: 68 },
+        // South Jungle & Outer Highland Springs
+        { x: -26,   z: 28,    power: 38 },
+        { x: 210,   z: 225,   power: 52 },
+        { x: -220,  z: 215,   power: 52 },
+        { x: 490,   z: 580,   power: 58 },
+        { x: -490,  z: 580,   power: 58 },
+        { x: 0,     z: 710,   power: 60 },
+        { x: 0,     z: 1020,  power: 64 },
+        { x: 0,     z: 1680,  power: 70 },
+        { x: 980,   z: 1260,  power: 66 },
+        { x: -980,  z: 1260,  power: 66 },
+        { x: 265,   z: -285,  power: 52 },
+        { x: -265,  z: -285,  power: 52 },
+        { x: 585,   z: -535,  power: 60 },
+        { x: -585,  z: -535,  power: 60 }
     ];
     const spBaseMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, metalness: 0.3 });
     const spCoilMat = new THREE.MeshStandardMaterial({ color: 0xCBD5E1, metalness: 0.6 });
@@ -1504,45 +1670,103 @@ export function buildGreenHillWorld(scene, textures) {
         const z = -12 - i * 5.4;
         addRing(0, getGreenHillHeight(0, z) + 1.8, z);
     }
-    // Extended North Speedway ribbon all the way to Far North Alpine Peak (-860)
-    for (let i = 0; i < 55; i++) {
-        const rz = -150 - i * 12.5;
-        const rx = Math.sin(i * 0.28) * 14;
+    // Extended North Speedway ribbon all the way to Frost Summit (-1860)
+    for (let i = 0; i < 95; i++) {
+        const rz = -150 - i * 18.0;
+        const rx = Math.sin(i * 0.25) * 16;
         addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
     }
-    // Extended South Speedway ribbon all the way to Far South Peak (+780)
-    for (let i = 0; i < 50; i++) {
-        const rz = 42 + i * 14.0;
-        const rx = Math.sin(i * 0.28) * 12;
+    // Extended South Speedway ribbon all the way to Emerald Jungle Summit (+1800)
+    for (let i = 0; i < 92; i++) {
+        const rz = 42 + i * 19.0;
+        const rx = Math.sin(i * 0.26) * 14;
         addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
     }
-    // Grand East-West Highway ribbons (±900)
-    for (let i = 0; i < 42; i++) {
-        const rx = 55 + i * 19.5;
-        const rz = 10 + Math.sin(i * 0.3) * 14;
+    // Grand East-West Highway ribbons (±2100)
+    for (let i = 0; i < 95; i++) {
+        const rx = 55 + i * 21.5;
+        const rz = 10 + Math.sin(i * 0.28) * 16;
         addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
     }
-    for (let i = 0; i < 42; i++) {
-        const rx = -55 - i * 19.5;
-        const rz = 10 + Math.cos(i * 0.3) * 14;
+    for (let i = 0; i < 95; i++) {
+        const rx = -55 - i * 21.5;
+        const rz = 10 + Math.cos(i * 0.28) * 16;
         addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
     }
-    // Inner East Speed Bowl rim + Outer East Half-Pipe + Far East Crater rim
-    for (let i = 0; i < 20; i++) {
-        const a = (i / 20) * Math.PI * 2;
-        const rx = 115 + Math.cos(a) * 46;
-        const rz = -60 + Math.sin(a) * 54;
+    // Inner East Speed Bowl rim (180, -90) + Obsidian Half-Pipe (740, -220) + Magma Speed Crater rim (1560, 480)
+    for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const rx = 180 + Math.cos(a) * 58;
+        const rz = -90 + Math.sin(a) * 66;
         addRing(rx, getGreenHillHeight(rx, rz) + 2.0, rz);
     }
-    for (let i = 0; i < 20; i++) {
-        const rz = -190 + i * 8.5;
-        addRing(310, getGreenHillHeight(310, rz) + 2.0, rz);
+    for (let i = 0; i < 24; i++) {
+        const rz = -320 + i * 9.0;
+        addRing(740, getGreenHillHeight(740, rz) + 2.0, rz);
     }
-    for (let i = 0; i < 28; i++) {
-        const a = (i / 28) * Math.PI * 2;
-        const rx = 760 + Math.cos(a) * 105;
-        const rz = 220 + Math.sin(a) * 105;
+    for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        const rx = 1560 + Math.cos(a) * 180;
+        const rz = 480 + Math.sin(a) * 180;
         addRing(rx, getGreenHillHeight(rx, rz) + 2.2, rz);
+    }
+    // LAVA BIOME: Mount Magma base ring (r=350), volcano approach ribbons, & cinder cone arcs!
+    for (let i = 0; i < 42; i++) {
+        const a = (i / 42) * Math.PI * 2;
+        const rx = 1580 + Math.cos(a) * 350;
+        const rz = -80 + Math.sin(a) * 350;
+        addRing(rx, getGreenHillHeight(rx, rz) + 2.4, rz);
+    }
+    for (let dir = 0; dir < 4; dir++) {
+        const ang = dir * Math.PI * 0.5 + 0.35;
+        for (let k = 0; k < 14; k++) {
+            const dist = 360 + k * 24;
+            const rx = 1580 + Math.cos(ang) * dist;
+            const rz = -80 + Math.sin(ang) * dist;
+            const ry = getGreenHillHeight(rx, rz);
+            if (ry > 1.0 && Math.hypot(rx, rz) < WORLD_RADIUS - 180) addRing(rx, ry + 2.2, rz);
+        }
+    }
+    const lavaConeRings = [
+        [1060, -380], [1140, 260], [1960, -260], [1940, 340],
+        [1340, -680], [1320, 860], [2160, 40]
+    ];
+    for (const [cx, cz] of lavaConeRings) {
+        for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * Math.PI * 2;
+            const rx = cx + Math.cos(a) * 54;
+            const rz = cz + Math.sin(a) * 54;
+            addRing(rx, getGreenHillHeight(rx, rz) + 2.2, rz);
+        }
+    }
+    // SNOW BIOME: Frost Summit halo (r=260), alpine peak crowns, & twin ski-slalom ribbons!
+    for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        const rx = Math.cos(a) * 260;
+        const rz = -1820 + Math.sin(a) * 260;
+        if (Math.hypot(rx, rz) < WORLD_RADIUS - 160) {
+            addRing(rx, getGreenHillHeight(rx, rz) + 2.3, rz);
+        }
+    }
+    for (const side of [-1, 1]) {
+        for (let i = 0; i < 32; i++) {
+            const rz = -1700 + i * 24;
+            const rx = side * (160 + Math.sin(i * 0.42) * 85 + i * 3.2);
+            const ry = getGreenHillHeight(rx, rz);
+            if (ry > 1.0) addRing(rx, ry + 2.2, rz);
+        }
+    }
+    const snowPeakRings = [
+        [460, -1180], [-460, -1180], [580, -1720], [-580, -1720],
+        [260, -1420], [-260, -1420], [920, -1480], [-920, -1480]
+    ];
+    for (const [cx, cz] of snowPeakRings) {
+        for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
+            const rx = cx + Math.cos(a) * 48;
+            const rz = cz + Math.sin(a) * 48;
+            addRing(rx, getGreenHillHeight(rx, rz) + 2.2, rz);
+        }
     }
     // Sky platform bonus rings
     for (const p of platforms) {
@@ -1551,15 +1775,15 @@ export function buildGreenHillWorld(scene, textures) {
             addRing(p.x + Math.cos(a) * 5.0, p.y + 2.2, p.z + Math.sin(a) * 5.0);
         }
     }
-    // 24-compass-point outer scenic ring ribbons across the whole 2x island!
-    for (let c = 0; c < 24; c++) {
-        const ang = (c / 24) * Math.PI * 2;
-        const dist = 340 + (c % 3) * 240;
+    // 32-compass-point outer scenic ring ribbons across the whole 5200x5200 continent!
+    for (let c = 0; c < 32; c++) {
+        const ang = (c / 32) * Math.PI * 2;
+        const dist = 520 + (c % 4) * 380;
         const cx = Math.cos(ang) * dist;
         const cz = Math.sin(ang) * dist;
-        for (let k = 0; k < 6; k++) {
-            const rx = cx + Math.cos(ang + 1.35) * (k - 2.5) * 6.0;
-            const rz = cz + Math.sin(ang + 1.35) * (k - 2.5) * 6.0;
+        for (let k = 0; k < 7; k++) {
+            const rx = cx + Math.cos(ang + 1.35) * (k - 3.0) * 6.5;
+            const rz = cz + Math.sin(ang + 1.35) * (k - 3.0) * 6.5;
             const ry = getGreenHillHeight(rx, rz);
             if (ry > 0.5) addRing(rx, ry + 2.0, rz);
         }
@@ -1642,16 +1866,39 @@ export function buildGreenHillWorld(scene, textures) {
         { type: 'buzzer',  x: 42,   z: -32,  yOff: 6,  range: 14, speed: 7 },
         { type: 'spinner', x: 58,   z: -42,  yOff: 9,  range: 14, speed: 7 },
         { type: 'buzzer',  x: 74,   z: -50,  yOff: 11, range: 14, speed: 7 },
-        // East Bowl, Half-Pipe & Far East Crater
-        { type: 'motobug', x: 112,  z: -44,  range: 20, speed: 7 },
+        // Inner East Speed Bowl, Half-Pipe & Lava Frontier
+        { type: 'motobug', x: 180,  z: -90,  range: 22, speed: 7 },
         { type: 'motobug', x: 285,  z: -95,  range: 26, speed: 8 },
-        { type: 'buzzer',  x: 310,  z: -130, yOff: 10, range: 20, speed: 7.5 },
-        { type: 'spinner', x: 335,  z: -80,  yOff: 12, range: 20, speed: 7.5 },
+        { type: 'buzzer',  x: 720,  z: -260, yOff: 10, range: 24, speed: 7.5 },
+        { type: 'spinner', x: 760,  z: -180, yOff: 12, range: 24, speed: 7.5 },
         { type: 'motobug', x: 540,  z: 25,   range: 28, speed: 8 },
         { type: 'buzzer',  x: 680,  z: 180,  yOff: 9,  range: 24, speed: 7.5 },
-        { type: 'spinner', x: 760,  z: 220,  yOff: 12, range: 28, speed: 8 },
-        { type: 'motobug', x: 840,  z: 260,  range: 28, speed: 8 },
-        { type: 'buzzer',  x: 920,  z: -40,  yOff: 10, range: 26, speed: 7.5 },
+        // LAVA BIOME: Mount Magma, Cinder Cones & Magma Crater! (25+ enemies)
+        { type: 'motobug', x: 960,  z: -220, range: 28, speed: 8 },
+        { type: 'buzzer',  x: 1040, z: -360, yOff: 10, range: 26, speed: 8 },
+        { type: 'spinner', x: 1080, z: -400, yOff: 12, range: 24, speed: 8.5 },
+        { type: 'motobug', x: 1120, z: 240,  range: 28, speed: 8 },
+        { type: 'buzzer',  x: 1180, z: 300,  yOff: 11, range: 26, speed: 8 },
+        { type: 'motobug', x: 1240, z: -80,  range: 30, speed: 8.5 },
+        { type: 'spinner', x: 1260, z: -150, yOff: 12, range: 26, speed: 8.5 },
+        { type: 'motobug', x: 1320, z: 860,  range: 28, speed: 8 },
+        { type: 'buzzer',  x: 1340, z: -680, yOff: 10, range: 26, speed: 8 },
+        { type: 'spinner', x: 1390, z: -640, yOff: 13, range: 24, speed: 8.5 },
+        { type: 'motobug', x: 1460, z: -460, range: 30, speed: 8 },
+        { type: 'buzzer',  x: 1520, z: 320,  yOff: 10, range: 28, speed: 8 },
+        { type: 'motobug', x: 1560, z: 480,  range: 30, speed: 8.5 },
+        { type: 'spinner', x: 1620, z: 540,  yOff: 12, range: 28, speed: 8.5 },
+        { type: 'buzzer',  x: 1720, z: 410,  yOff: 11, range: 26, speed: 8 },
+        { type: 'motobug', x: 1860, z: -80,  range: 30, speed: 8.5 },
+        { type: 'spinner', x: 1920, z: -180, yOff: 12, range: 28, speed: 8.5 },
+        { type: 'motobug', x: 1960, z: -260, range: 28, speed: 8 },
+        { type: 'buzzer',  x: 2010, z: -310, yOff: 11, range: 26, speed: 8 },
+        { type: 'motobug', x: 1940, z: 340,  range: 28, speed: 8 },
+        { type: 'spinner', x: 1980, z: 290,  yOff: 12, range: 26, speed: 8.5 },
+        { type: 'buzzer',  x: 2100, z: 80,   yOff: 10, range: 28, speed: 8 },
+        { type: 'motobug', x: 2160, z: 40,   range: 28, speed: 8.5 },
+        { type: 'motobug', x: 1580, z: 240,  range: 26, speed: 8 },
+        { type: 'spinner', x: 1580, z: -410, yOff: 12, range: 26, speed: 8.5 },
         // West Mesas & Far West Plateau
         { type: 'motobug', x: -85,  z: -55,  range: 18, speed: 6.5 },
         { type: 'spinner', x: -115, z: -70,  yOff: 8,  range: 14, speed: 6.5 },
@@ -1662,7 +1909,7 @@ export function buildGreenHillWorld(scene, textures) {
         { type: 'buzzer',  x: -660, z: -140, yOff: 10, range: 24, speed: 7.5 },
         { type: 'spinner', x: -720, z: -180, yOff: 12, range: 26, speed: 8 },
         { type: 'motobug', x: -860, z: 120,  range: 28, speed: 8 },
-        // North Speedway, Summit & Far North Alpine Peak
+        // North Speedway, Snowpine Ridge & SNOW BIOME: Frost Summit & Glacier Valley! (25+ enemies)
         { type: 'motobug', x: 0,    z: -215, range: 24, speed: 7.5 },
         { type: 'buzzer',  x: 16,   z: -245, yOff: 8,  range: 16, speed: 7 },
         { type: 'motobug', x: -18,  z: -395, range: 24, speed: 8 },
@@ -1672,6 +1919,30 @@ export function buildGreenHillWorld(scene, textures) {
         { type: 'spinner', x: 0,    z: -840, yOff: 12, range: 26, speed: 8 },
         { type: 'motobug', x: 140,  z: -860, range: 26, speed: 8 },
         { type: 'motobug', x: -140, z: -860, range: 26, speed: 8 },
+        { type: 'motobug', x: 0,    z: -980, range: 28, speed: 8 },
+        { type: 'buzzer',  x: -220, z: -1020, yOff: 10, range: 26, speed: 8 },
+        { type: 'buzzer',  x: 220,  z: -1020, yOff: 10, range: 26, speed: 8 },
+        { type: 'motobug', x: -460, z: -1180, range: 30, speed: 8.5 },
+        { type: 'spinner', x: -420, z: -1240, yOff: 12, range: 26, speed: 8.5 },
+        { type: 'motobug', x: 460,  z: -1180, range: 30, speed: 8.5 },
+        { type: 'spinner', x: 420,  z: -1240, yOff: 12, range: 26, speed: 8.5 },
+        { type: 'buzzer',  x: -160, z: -1320, yOff: 11, range: 26, speed: 8 },
+        { type: 'buzzer',  x: 160,  z: -1320, yOff: 11, range: 26, speed: 8 },
+        { type: 'motobug', x: 0,    z: -1420, range: 30, speed: 8.5 },
+        { type: 'spinner', x: -260, z: -1420, yOff: 12, range: 28, speed: 8.5 },
+        { type: 'spinner', x: 260,  z: -1420, yOff: 12, range: 28, speed: 8.5 },
+        { type: 'motobug', x: -920, z: -1480, range: 28, speed: 8 },
+        { type: 'buzzer',  x: -860, z: -1520, yOff: 11, range: 26, speed: 8 },
+        { type: 'motobug', x: 920,  z: -1480, range: 28, speed: 8 },
+        { type: 'buzzer',  x: 860,  z: -1520, yOff: 11, range: 26, speed: 8 },
+        { type: 'motobug', x: -580, z: -1720, range: 30, speed: 8.5 },
+        { type: 'spinner', x: -520, z: -1680, yOff: 12, range: 26, speed: 8.5 },
+        { type: 'motobug', x: 580,  z: -1720, range: 30, speed: 8.5 },
+        { type: 'spinner', x: 520,  z: -1680, yOff: 12, range: 26, speed: 8.5 },
+        { type: 'buzzer',  x: -180, z: -1800, yOff: 11, range: 26, speed: 8 },
+        { type: 'buzzer',  x: 180,  z: -1800, yOff: 11, range: 26, speed: 8 },
+        { type: 'motobug', x: 0,    z: -1860, range: 28, speed: 8.5 },
+        { type: 'spinner', x: 0,    z: -1680, yOff: 13, range: 28, speed: 8.5 },
         // South Speedway & Far South Grand Dunes
         { type: 'motobug', x: -35,  z: 42,   range: 18, speed: 6 },
         { type: 'motobug', x: 45,   z: 36,   range: 18, speed: 6 },

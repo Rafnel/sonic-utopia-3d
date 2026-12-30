@@ -907,36 +907,183 @@ export function buildChaoGardenWorld(scene, textures) {
         });
     }
 
-    // 4A. 6 Interactive Fruit-Bearing 3D Chao Palms across the spacious 3x Garden!
+    // 4A. 6 Interactive Fruit-Bearing 3D Chao Palms with REAL Shake Animation & Falling Fruits!
     const fruitTrees = [
-        { x: -28, z: -6,  hasFruit: true, cooldown: 0 },
-        { x: 28,  z: -14, hasFruit: true, cooldown: 0 },
-        { x: -24, z: 26,  hasFruit: true, cooldown: 0 },
-        { x: -58, z: -24, hasFruit: true, cooldown: 0 },
-        { x: 56,  z: -26, hasFruit: true, cooldown: 0 },
-        { x: 24,  z: 56,  hasFruit: true, cooldown: 0 }
+        { x: -28, z: -6,  hasFruit: true, cooldown: 0, shakeTime: 0, shakeAmp: 0 },
+        { x: 28,  z: -14, hasFruit: true, cooldown: 0, shakeTime: 0, shakeAmp: 0 },
+        { x: -24, z: 26,  hasFruit: true, cooldown: 0, shakeTime: 0, shakeAmp: 0 },
+        { x: -58, z: -24, hasFruit: true, cooldown: 0, shakeTime: 0, shakeAmp: 0 },
+        { x: 56,  z: -26, hasFruit: true, cooldown: 0, shakeTime: 0, shakeAmp: 0 },
+        { x: 24,  z: 56,  hasFruit: true, cooldown: 0, shakeTime: 0, shakeAmp: 0 }
     ];
-    const fruitPalmList = [];
-    const fMat = new THREE.MeshStandardMaterial({ color: 0xFB7185, emissive: 0x9F1239, emissiveIntensity: 0.45, roughness: 0.22 });
+    const droppedFruits = [];
+    const leafPuffs = [];
+    const fMat = new THREE.MeshStandardMaterial({ color: 0xFB7185, emissive: 0x9F1239, emissiveIntensity: 0.42, roughness: 0.22 });
+    const fLeafMat = new THREE.MeshStandardMaterial({ color: 0x22C55E, roughness: 0.55 });
+    const fGlowGeo = new THREE.RingGeometry(0.62, 0.88, 18);
+    const fGlowMat = new THREE.MeshBasicMaterial({ color: 0xFDE047, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false });
+    const leafPuffGeo = new THREE.DodecahedronGeometry(0.28, 0);
+
+    function createFruitMesh(scale = 1.0) {
+        const fg = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 14, 12), fMat);
+        body.scale.set(1.0, 1.08, 1.0);
+        body.castShadow = true;
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.24, 6), new THREE.MeshStandardMaterial({ color: 0x713F12, roughness: 0.9 }));
+        stem.position.y = 0.52;
+        const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 5), fLeafMat);
+        leaf.position.set(0.16, 0.58, 0);
+        leaf.rotation.z = -0.9;
+        fg.add(body, stem, leaf);
+        fg.scale.setScalar(scale);
+        return fg;
+    }
+
     for (let i = 0; i < fruitTrees.length; i++) {
         const ft = fruitTrees[i];
         const ty = getChaoGardenHeight(ft.x, ft.z);
         ft.y = ty;
-        fruitPalmList.push({ x: ft.x, y: ty - 0.35, z: ft.z, ry: i * 1.15, s: 1.0 });
+        const pivot = new THREE.Group();
+        pivot.position.set(ft.x, ty - 0.35, ft.z);
+        pivot.rotation.y = i * 1.15;
+        ft.pivot = pivot;
+        root.add(pivot);
 
         const fruitGroup = new THREE.Group();
-        fruitGroup.position.set(ft.x, ty, ft.z);
+        const slots = [];
         for (let k = 0; k < 3; k++) {
             const a = (k / 3) * Math.PI * 2;
-            const fm = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10), fMat);
-            fm.position.set(Math.cos(a) * 1.8, 9.2, Math.sin(a) * 1.8);
-            fm.castShadow = true;
+            const fm = createFruitMesh(1.1);
+            fm.position.set(Math.cos(a) * 1.75, 9.2, Math.sin(a) * 1.75);
             fruitGroup.add(fm);
+            slots.push(fm);
         }
         ft.fruitGroup = fruitGroup;
-        root.add(fruitGroup);
+        ft.fruitSlots = slots;
+        pivot.add(fruitGroup);
     }
-    spawnChaoNature('./assets/nature/PalmTree_1.glb', 13.5, fruitPalmList, true);
+
+    // Load PalmTree_1.glb once and clone into each interactive shaking fruit tree pivot!
+    natureLoader.load('./assets/nature/PalmTree_1.glb', (gltf) => {
+        gltf.scene.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(gltf.scene);
+        const sz = new THREE.Vector3();
+        const ctr = new THREE.Vector3();
+        box.getSize(sz);
+        box.getCenter(ctr);
+        const s = 13.5 / Math.max(0.0001, sz.y);
+
+        const template = gltf.scene.clone(true);
+        template.traverse((child) => {
+            if (!child.isMesh) return;
+            child.castShadow = true;
+            child.receiveShadow = true;
+            const srcMat = Array.isArray(child.material) ? child.material[0] : child.material;
+            const mat = srcMat ? srcMat.clone() : new THREE.MeshStandardMaterial({ color: 0x30C842 });
+            const mName = (mat.name || '').toLowerCase();
+            mat.roughness = 0.72;
+            mat.metalness = 0.02;
+            if (mName.includes('green') && !mName.includes('dark')) mat.color.setHex(0x34CE48);
+            else if (mName.includes('darkgreen')) mat.color.setHex(0x1B9232);
+            else if (mName.includes('wood')) mat.color.setHex(0x8E5830);
+            child.material = mat;
+        });
+        template.scale.setScalar(s);
+        template.position.set(-ctr.x * s, -box.min.y * s, -ctr.z * s);
+
+        for (const ft of fruitTrees) {
+            ft.pivot.add(template.clone(true));
+        }
+    });
+
+    function shakeFruitTree(ft) {
+        if (!ft || !ft.hasFruit) return false;
+        ft.hasFruit = false;
+        ft.cooldown = 16;
+        ft.shakeTime = 1.15;
+        ft.shakeAmp = 0.16;
+        ft.fruitGroup.visible = false;
+
+        // Burst of fluttering green leaf puffs from canopy!
+        for (let k = 0; k < 10; k++) {
+            const lf = new THREE.Mesh(leafPuffGeo, fLeafMat);
+            const a = (k / 10) * Math.PI * 2 + Math.random() * 0.4;
+            lf.position.set(ft.x + Math.cos(a) * 1.5, ft.y + 9.2 + Math.random() * 1.5, ft.z + Math.sin(a) * 1.5);
+            root.add(lf);
+            leafPuffs.push({
+                mesh: lf,
+                vx: Math.cos(a) * (2.5 + Math.random() * 2.5),
+                vy: 1.5 + Math.random() * 2.0,
+                vz: Math.sin(a) * (2.5 + Math.random() * 2.5),
+                life: 1.2 + Math.random() * 0.5
+            });
+        }
+
+        // Literally drop all 3 juicy fruits from the palm canopy with gravity & bounce!
+        for (let k = 0; k < 3; k++) {
+            const worldA = ft.pivot.rotation.y + (k / 3) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+            const sx = ft.x + Math.cos(worldA) * 1.9;
+            const sz = ft.z + Math.sin(worldA) * 1.9;
+            const sy = ft.y + 9.0;
+            const fMesh = createFruitMesh(1.0);
+            fMesh.position.set(sx, sy, sz);
+            root.add(fMesh);
+
+            const glow = new THREE.Mesh(fGlowGeo, fGlowMat.clone());
+            glow.rotation.x = -Math.PI / 2;
+            glow.position.set(sx, getChaoGardenHeight(sx, sz) + 0.08, sz);
+            glow.visible = false;
+            root.add(glow);
+
+            droppedFruits.push({
+                id: 'df_' + Date.now() + '_' + k + '_' + Math.floor(Math.random() * 999),
+                mesh: fMesh,
+                glow,
+                x: sx,
+                y: sy,
+                z: sz,
+                vx: Math.cos(worldA) * (2.8 + Math.random() * 2.2),
+                vy: 2.2 + Math.random() * 1.8,
+                vz: Math.sin(worldA) * (2.8 + Math.random() * 2.2),
+                grounded: false,
+                claimedBy: null,
+                age: 0,
+                kind: 'fruit_garden'
+            });
+        }
+        return true;
+    }
+
+    function dropFruitAt(x, z, kind = 'fruit_garden') {
+        const sy = getChaoGardenHeight(x, z) + 2.0;
+        const fMesh = createFruitMesh(1.0);
+        fMesh.position.set(x, sy, z);
+        root.add(fMesh);
+        const glow = new THREE.Mesh(fGlowGeo, fGlowMat.clone());
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.set(x, getChaoGardenHeight(x, z) + 0.08, z);
+        root.add(glow);
+        const df = {
+            id: 'df_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+            mesh: fMesh,
+            glow,
+            x, y: sy, z,
+            vx: 0, vy: 1.5, vz: 0,
+            grounded: false,
+            claimedBy: null,
+            age: 0,
+            kind
+        };
+        droppedFruits.push(df);
+        return df;
+    }
+
+    function removeDroppedFruit(df) {
+        const idx = droppedFruits.indexOf(df);
+        if (idx >= 0) droppedFruits.splice(idx, 1);
+        if (df.mesh && df.mesh.parent) df.mesh.parent.remove(df.mesh);
+        if (df.glow && df.glow.parent) df.glow.parent.remove(df.glow);
+    }
 
     // 4B. Lush Groves of 3D Broadleaf Shade Trees, Palms, Berry Bushes, Ferns, Sculpted Rocks & Wildflowers!
     const cTree1 = [], cTree2 = [], cPalm1 = [], cPalm2 = [];
@@ -1052,6 +1199,55 @@ export function buildChaoGardenWorld(scene, textures) {
         if (lastSyncedList.length > 0) syncChaoList(lastSyncedList);
     });
 
+    function createArticulatedWingPair(wingTint, isDark) {
+        const wingPair = new THREE.Group();
+        const wingMat = new THREE.MeshStandardMaterial({
+            color: wingTint,
+            emissive: wingTint,
+            emissiveIntensity: isDark ? 0.25 : 0.18,
+            roughness: 0.32,
+            metalness: 0.08,
+            side: THREE.DoubleSide
+        });
+
+        const shape = new THREE.Shape();
+        if (isDark) {
+            // Swept SA2 Dark Chao bat/dragon wing!
+            shape.moveTo(0, 0);
+            shape.quadraticCurveTo(0.45, 0.55, 1.05, 0.62);
+            shape.quadraticCurveTo(0.75, 0.18, 0.92, -0.18);
+            shape.quadraticCurveTo(0.52, -0.04, 0.35, -0.32);
+            shape.quadraticCurveTo(0.18, -0.12, 0, 0);
+        } else {
+            // Graceful SA2 Hero/Normal feathered wing!
+            shape.moveTo(0, 0);
+            shape.quadraticCurveTo(0.32, 0.62, 0.95, 0.54);
+            shape.quadraticCurveTo(1.12, 0.22, 0.80, 0.04);
+            shape.quadraticCurveTo(0.92, -0.18, 0.52, -0.26);
+            shape.quadraticCurveTo(0.24, -0.22, 0, 0);
+        }
+        const wingGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2 });
+        wingGeo.translate(0, 0, -0.03);
+
+        const leftPivot = new THREE.Group();
+        leftPivot.position.set(0.28, 0.86, -0.34);
+        const leftMesh = new THREE.Mesh(wingGeo, wingMat);
+        leftMesh.castShadow = true;
+        leftPivot.add(leftMesh);
+
+        const rightPivot = new THREE.Group();
+        rightPivot.position.set(-0.28, 0.86, -0.34);
+        const rightMesh = new THREE.Mesh(wingGeo, wingMat);
+        rightMesh.scale.x = -1;
+        rightMesh.castShadow = true;
+        rightPivot.add(rightMesh);
+
+        wingPair.add(leftPivot, rightPivot);
+        wingPair.userData.leftPivot = leftPivot;
+        wingPair.userData.rightPivot = rightPivot;
+        return wingPair;
+    }
+
     function buildChaoInstance(data) {
         const g = new THREE.Group();
         const pal = VARIANT_PALETTES[data.variant] || VARIANT_PALETTES.normal;
@@ -1077,13 +1273,35 @@ export function buildChaoGardenWorld(scene, textures) {
         const isHero = (data.alignment || 0) >= 25;
         const isDark = (data.alignment || 0) <= -25;
         const isAdult = data.stage === 'adult';
+        const hasWings = (data.fly || 1) >= 5;
         const bodyTint = isHero ? 0xFFFDF5 : isDark ? 0x3B4258 : pal.body;
         const tipTint = isHero ? 0x38BDF8 : isDark ? 0xF43F5E : pal.tip;
         const wingTint = isHero ? 0xE0F2FE : isDark ? 0x9333EA : pal.wing;
         const ballTint = isHero ? 0x38BDF8 : isDark ? 0xF43F5E : pal.ball;
 
+        const bodyWrap = new THREE.Group();
+        g.add(bodyWrap);
+        g.userData.bodyWrap = bodyWrap;
+
+        // Ground contact shadow disc (always stays on terrain below Chao, shrinks as it flies!)
+        const shadowDisc = new THREE.Mesh(
+            new THREE.CircleGeometry(0.78, 18),
+            new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false })
+        );
+        shadowDisc.rotation.x = -Math.PI / 2;
+        g.add(shadowDisc);
+        g.userData.shadowDisc = shadowDisc;
+
+        // Fruit held right in front of the Chao during the dedicated 'omnomnom' eating animation!
+        const heldFruit = createFruitMesh(0.72);
+        heldFruit.position.set(0, 0.72, 0.76);
+        heldFruit.visible = false;
+        bodyWrap.add(heldFruit);
+        g.userData.heldFruit = heldFruit;
+
         if (chaoGlbTemplate) {
             const clone = chaoGlbTemplate.clone(true);
+            let emotionDot = null;
             clone.traverse((obj) => {
                 if (!obj.isMesh || !obj.visible) return;
                 const origMat = obj.material;
@@ -1096,13 +1314,16 @@ export function buildChaoGardenWorld(scene, textures) {
                 } else if (name.includes('feet') || name.includes('arm') || name.includes('tail')) {
                     m.color.setHex(tipTint);
                 } else if (name.includes('wing')) {
-                    m.color.setHex(wingTint);
+                    // Replace static tiny GLB wings with larger articulated flapping wings at FLY >= 5!
+                    if (hasWings) obj.visible = false;
+                    else m.color.setHex(wingTint);
                 } else if (name.includes('dot')) {
                     m.color.setHex(ballTint);
                     if (m.emissive) {
                         m.emissive.setHex(ballTint);
-                        m.emissiveIntensity = 0.45;
+                        m.emissiveIntensity = 0.55;
                     }
+                    emotionDot = obj;
                 }
                 if (typeof m.metalness === 'number' && m.metalness > 0.2) m.metalness = 0.1;
                 if (typeof m.roughness === 'number' && m.roughness < 0.3) m.roughness = 0.38;
@@ -1110,11 +1331,16 @@ export function buildChaoGardenWorld(scene, textures) {
                 obj.material = m;
             });
 
-            const bodyWrap = new THREE.Group();
             bodyWrap.add(clone);
             if (isAdult) bodyWrap.scale.setScalar(1.18);
-            g.add(bodyWrap);
-            g.userData.bodyWrap = bodyWrap;
+            if (emotionDot) g.userData.emotionDot = emotionDot;
+
+            // Articulated flapping wings grown at FLY >= 5!
+            if (hasWings) {
+                const wings = createArticulatedWingPair(wingTint, isDark);
+                bodyWrap.add(wings);
+                g.userData.wings = wings;
+            }
 
             // Hero Halo or Dark Spike accent above head!
             if (isHero) {
@@ -1124,7 +1350,7 @@ export function buildChaoGardenWorld(scene, textures) {
                 );
                 halo.rotation.x = Math.PI / 2;
                 halo.position.y = isAdult ? 2.55 : 2.18;
-                g.add(halo);
+                bodyWrap.add(halo);
                 g.userData.accent = halo;
             } else if (isDark) {
                 const spike = new THREE.Mesh(
@@ -1132,32 +1358,61 @@ export function buildChaoGardenWorld(scene, textures) {
                     new THREE.MeshStandardMaterial({ color: 0xF43F5E, emissive: 0xE11D48, emissiveIntensity: 0.7 })
                 );
                 spike.position.y = isAdult ? 2.6 : 2.22;
-                g.add(spike);
+                bodyWrap.add(spike);
                 g.userData.accent = spike;
             }
 
             if (data.hat) {
                 const hat = createChaoHatMesh(data.hat);
                 hat.position.set(0, isAdult ? 1.88 : 1.56, 0);
-                g.add(hat);
+                bodyWrap.add(hat);
             }
         }
         return g;
     }
 
+    // Real sculpted 3D heart mesh for petting & omnomnom joy FX!
+    const heartShape = new THREE.Shape();
+    heartShape.moveTo(0, -0.22);
+    heartShape.bezierCurveTo(0.26, -0.02, 0.34, 0.24, 0.16, 0.30);
+    heartShape.bezierCurveTo(0.06, 0.34, 0, 0.24, 0, 0.18);
+    heartShape.bezierCurveTo(0, 0.24, -0.06, 0.34, -0.16, 0.30);
+    heartShape.bezierCurveTo(-0.34, 0.24, -0.26, -0.02, 0, -0.22);
+    const heartGeo = new THREE.ExtrudeGeometry(heartShape, { depth: 0.08, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.02, bevelSegments: 2 });
+    heartGeo.center();
+
     const hearts = [];
+    const crumbs = [];
     const heartMat = new THREE.MeshBasicMaterial({ color: 0xFB7185 });
+    const crumbGeo = new THREE.SphereGeometry(0.085, 6, 6);
+    const crumbMat = new THREE.MeshBasicMaterial({ color: 0xFDA4AF });
+    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xFDE047 });
 
     function spawnHeart(x, y, z) {
-        const h = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), heartMat);
-        h.position.set(x + (Math.random() - 0.5) * 0.8, y + 2.2, z + (Math.random() - 0.5) * 0.8);
+        const h = new THREE.Mesh(heartGeo, heartMat);
+        h.position.set(x + (Math.random() - 0.5) * 1.1, y + 2.25, z + (Math.random() - 0.5) * 1.1);
         root.add(h);
-        hearts.push({ mesh: h, life: 1.1 });
+        hearts.push({ mesh: h, life: 1.25, driftX: (Math.random() - 0.5) * 0.9, driftZ: (Math.random() - 0.5) * 0.9 });
+    }
+
+    function spawnCrumb(x, y, z, gold = false) {
+        const m = new THREE.Mesh(crumbGeo, gold ? sparkMat : crumbMat);
+        m.position.set(x, y, z);
+        root.add(m);
+        const a = Math.random() * Math.PI * 2;
+        crumbs.push({
+            mesh: m,
+            vx: Math.cos(a) * (1.2 + Math.random() * 1.6),
+            vy: 2.0 + Math.random() * 2.2,
+            vz: Math.sin(a) * (1.2 + Math.random() * 1.6),
+            life: 0.55 + Math.random() * 0.25
+        });
     }
 
     function chaoVisualKey(d) {
         const tier = (d.alignment || 0) >= 25 ? 'H' : (d.alignment || 0) <= -25 ? 'D' : 'N';
-        return `${d.stage}|${d.variant}|${d.hat || ''}|${tier}|${chaoGlbTemplate ? '1' : '0'}`;
+        const wings = (d.fly || 1) >= 5 ? 'W' : 'n';
+        return `${d.stage}|${d.variant}|${d.hat || ''}|${tier}|${wings}|${chaoGlbTemplate ? '1' : '0'}`;
     }
 
     function syncChaoList(chaoList) {
@@ -1178,7 +1433,7 @@ export function buildChaoGardenWorld(scene, textures) {
             const prev = existingById.get(data.id);
             const vKey = chaoVisualKey(data);
 
-            // Fast path: if visual appearance hasn't changed (e.g. petting or stat gain), update data in-place with ZERO hitch!
+            // Fast path: if visual appearance hasn't changed, update data in-place with ZERO hitch!
             if (prev && prev.visualKey === vKey) {
                 prev.data = data;
                 continue;
@@ -1207,9 +1462,19 @@ export function buildChaoGardenWorld(scene, textures) {
                 yaw: prev ? prev.yaw : Math.random() * Math.PI * 2,
                 targetX: sx,
                 targetZ: sz,
-                stateTimer: 1 + Math.random() * 3,
+                state: prev ? prev.state : 'idle',
+                stateTimer: 1 + Math.random() * 2.5,
                 moving: false,
-                excitedTimer: prev ? prev.excitedTimer : 0
+                flying: false,
+                flyHeight: 0,
+                flyTimer: 6 + Math.random() * 6,
+                excitedTimer: prev ? prev.excitedTimer : 0,
+                petTimer: prev ? prev.petTimer : 0,
+                eatTimer: prev ? prev.eatTimer : 0,
+                eatBiteStage: 0,
+                eatKind: 'fruit_garden',
+                targetFruit: null,
+                carried: prev ? prev.carried : false
             });
         }
     }
@@ -1217,10 +1482,33 @@ export function buildChaoGardenWorld(scene, textures) {
     function celebrateChao(chaoId) {
         const c = chaoEntities.find((x) => x.data.id === chaoId);
         if (!c) return;
-        c.excitedTimer = 1.4;
+        c.excitedTimer = 1.6;
+        c.petTimer = 2.0;
         for (let i = 0; i < 4; i++) {
             spawnHeart(c.x, c.y, c.z);
         }
+    }
+
+    function startChaoEating(chaoId, kind = 'fruit_garden') {
+        const c = chaoEntities.find((x) => x.data.id === chaoId);
+        if (!c || c.mesh.userData.isEgg) return false;
+        c.state = 'eating';
+        c.eatTimer = 3.2;
+        c.eatBiteStage = 0;
+        c.eatKind = kind;
+        c.moving = false;
+        c.flying = false;
+        c.targetFruit = null;
+        if (c.mesh.userData.heldFruit) {
+            c.mesh.userData.heldFruit.visible = true;
+            c.mesh.userData.heldFruit.scale.setScalar(0.85);
+        }
+        return true;
+    }
+
+    let onChaoAteFruit = null;
+    function setOnChaoAteFruit(fn) {
+        onChaoAteFruit = fn;
     }
 
     return {
@@ -1228,15 +1516,22 @@ export function buildChaoGardenWorld(scene, textures) {
         pondWater,
         waterfall,
         fruitTrees,
+        droppedFruits,
+        shakeFruitTree,
+        dropFruitAt,
+        removeDroppedFruit,
         shopPos,
         portalPos,
         chaoEntities,
         syncChaoList,
         spawnHeart,
+        spawnCrumb,
         celebrateChao,
+        startChaoEating,
+        setOnChaoAteFruit,
         getHeight: getChaoGardenHeight,
         getNormal: getChaoGardenNormal,
-        update(dt, time, playerPos) {
+        update(dt, time, playerPos, carryInfo = null) {
             if (playerPos) {
                 sun.target.position.set(playerPos.x, playerPos.y, playerPos.z);
                 sun.position.set(playerPos.x + 65, playerPos.y + 110, playerPos.z + 52);
@@ -1257,7 +1552,17 @@ export function buildChaoGardenWorld(scene, textures) {
             pRing.rotation.z = time * 1.3;
             pDisc.material.opacity = 0.45 + Math.sin(time * 3.5) * 0.16;
 
+            // Animate fruit palm shaking + regrowth!
             for (const ft of fruitTrees) {
+                if (ft.shakeTime > 0) {
+                    ft.shakeTime = Math.max(0, ft.shakeTime - dt);
+                    const decay = ft.shakeTime / 1.15;
+                    ft.pivot.rotation.z = Math.sin(time * 38) * ft.shakeAmp * decay;
+                    ft.pivot.rotation.x = Math.cos(time * 29) * ft.shakeAmp * 0.6 * decay;
+                } else {
+                    ft.pivot.rotation.z = THREE.MathUtils.lerp(ft.pivot.rotation.z, 0, Math.min(1, dt * 8));
+                    ft.pivot.rotation.x = THREE.MathUtils.lerp(ft.pivot.rotation.x, 0, Math.min(1, dt * 8));
+                }
                 if (!ft.hasFruit) {
                     ft.cooldown -= dt;
                     if (ft.cooldown <= 0) {
@@ -1267,23 +1572,253 @@ export function buildChaoGardenWorld(scene, textures) {
                 }
             }
 
-            // Autonomous adorable 3D Chao AI (roam the spacious 3x meadow, swim in lagoon, hop when petted!)
+            // Update falling & resting dropped fruits on the ground!
+            for (const df of droppedFruits) {
+                df.age += dt;
+                const gy = getChaoGardenHeight(df.x, df.z) + 0.45;
+                if (!df.grounded) {
+                    df.vy -= 22.0 * dt;
+                    df.x += df.vx * dt;
+                    df.y += df.vy * dt;
+                    df.z += df.vz * dt;
+                    df.mesh.rotation.x += dt * 4.5;
+                    df.mesh.rotation.z += dt * 3.5;
+                    if (df.y <= gy) {
+                        df.y = gy;
+                        if (Math.abs(df.vy) > 4.2) {
+                            df.vy = -df.vy * 0.42;
+                            df.vx *= 0.58;
+                            df.vz *= 0.58;
+                        } else {
+                            df.vy = 0;
+                            df.vx = 0;
+                            df.vz = 0;
+                            df.grounded = true;
+                            df.mesh.rotation.set(0, 0, 0);
+                            df.glow.visible = true;
+                        }
+                    }
+                } else {
+                    // Gentle enticing bob & shimmer ring so player & Chao notice the fruit!
+                    df.y = gy + Math.sin(time * 3.0 + df.x) * 0.08;
+                    df.mesh.rotation.y += dt * 1.1;
+                    df.glow.position.set(df.x, gy - 0.36, df.z);
+                    df.glow.scale.setScalar(0.95 + Math.sin(time * 4.2 + df.z) * 0.12);
+                    df.glow.material.opacity = 0.42 + Math.sin(time * 4.2 + df.z) * 0.22;
+                }
+                df.mesh.position.set(df.x, df.y, df.z);
+            }
+
+            // Fluttering leaf puffs from shaken trees
+            for (let i = leafPuffs.length - 1; i >= 0; i--) {
+                const lf = leafPuffs[i];
+                lf.life -= dt;
+                lf.vy -= 4.5 * dt;
+                lf.mesh.position.x += (lf.vx + Math.sin(time * 6 + i) * 1.1) * dt;
+                lf.mesh.position.y += lf.vy * dt;
+                lf.mesh.position.z += lf.vz * dt;
+                lf.mesh.rotation.x += dt * 4;
+                lf.mesh.rotation.y += dt * 3;
+                lf.mesh.scale.setScalar(Math.max(0.01, lf.life));
+                if (lf.life <= 0) {
+                    root.remove(lf.mesh);
+                    leafPuffs.splice(i, 1);
+                }
+            }
+
+            // Autonomous adorable 3D Chao AI with CRAWL / WALK / FLY / CARRIED / PET / OMNOMNOM EAT states!
             for (const c of chaoEntities) {
                 if (c.excitedTimer > 0) c.excitedTimer -= dt;
+                if (c.petTimer > 0) c.petTimer -= dt;
+                const bodyWrap = c.mesh.userData.bodyWrap;
+                const wings = c.mesh.userData.wings;
+                const shadowDisc = c.mesh.userData.shadowDisc;
+                const heldFruit = c.mesh.userData.heldFruit;
+                const baseScale = c.data.stage === 'adult' ? 1.18 : 1.0;
+
                 if (c.mesh.userData.isEgg) {
                     c.mesh.rotation.z = Math.sin(time * 3.2 + c.x) * 0.08;
                     continue;
                 }
 
-                c.stateTimer -= dt;
-                if (c.stateTimer <= 0) {
-                    c.moving = !c.moving;
-                    c.stateTimer = c.moving ? (3.0 + Math.random() * 4.5) : (1.5 + Math.random() * 2.5);
-                    if (c.moving) {
+                // --- STATE: CARRIED BY SONIC (just like SA2!) ---
+                if (carryInfo && carryInfo.chaoId === c.data.id) {
+                    c.state = 'carried';
+                    c.carried = true;
+                    c.flying = false;
+                    c.flyHeight = 0;
+                    c.moving = false;
+                    c.x = carryInfo.x;
+                    c.y = carryInfo.y;
+                    c.z = carryInfo.z;
+                    c.yaw = carryInfo.yaw;
+                    c.mesh.position.set(c.x, c.y, c.z);
+                    c.mesh.rotation.y = c.yaw;
+                    if (bodyWrap) {
+                        bodyWrap.position.y = 0;
+                        bodyWrap.rotation.x = Math.sin(time * 8) * 0.08;
+                        bodyWrap.rotation.z = Math.sin(time * 10) * 0.14;
+                        bodyWrap.scale.setScalar(baseScale);
+                    }
+                    if (wings) {
+                        const flap = Math.sin(time * 14) * 0.35;
+                        wings.userData.leftPivot.rotation.y = -0.35 + flap;
+                        wings.userData.rightPivot.rotation.y = 0.35 - flap;
+                    }
+                    if (shadowDisc) shadowDisc.visible = false;
+                    if (heldFruit) heldFruit.visible = false;
+                    continue;
+                }
+                c.carried = false;
+
+                // --- STATE: DEDICATED EATING ("OMNOMNOM") ANIMATION! ---
+                if (c.eatTimer > 0) {
+                    c.state = 'eating';
+                    c.eatTimer -= dt;
+                    const groundH = getChaoGardenHeight(c.x, c.z);
+                    c.flyHeight = THREE.MathUtils.lerp(c.flyHeight, 0, Math.min(1, dt * 8));
+                    c.y = groundH + c.flyHeight;
+                    c.mesh.position.set(c.x, c.y, c.z);
+                    c.mesh.rotation.y = c.yaw;
+
+                    // Rapid adorable chomping motion: sit low, nod head repeatedly, cheeks squash & stretch!
+                    const chomp = Math.abs(Math.sin(time * 14));
+                    const progress = 1.0 - c.eatTimer / 3.2;
+                    if (bodyWrap) {
+                        bodyWrap.position.y = -0.18;
+                        bodyWrap.rotation.x = 0.24 + chomp * 0.22;
+                        bodyWrap.rotation.z = Math.sin(time * 7) * 0.08;
+                        const sx = baseScale * (1.0 + chomp * 0.10);
+                        const sy = baseScale * (0.94 - chomp * 0.08);
+                        bodyWrap.scale.set(sx, sy, sx);
+                    }
+                    if (heldFruit) {
+                        heldFruit.visible = c.eatTimer > 0.35;
+                        const biteScale = Math.max(0.18, (1.0 - progress * 0.85) * 0.85);
+                        heldFruit.scale.setScalar(biteScale);
+                        heldFruit.position.set(0, 0.72 + chomp * 0.08, 0.72 - chomp * 0.10);
+                        heldFruit.rotation.z = Math.sin(time * 14) * 0.15;
+                    }
+                    if (wings) {
+                        const flap = Math.sin(time * 10) * 0.22;
+                        wings.userData.leftPivot.rotation.y = -0.3 + flap;
+                        wings.userData.rightPivot.rotation.y = 0.3 - flap;
+                    }
+                    // Bite crumb bursts every 25% progress!
+                    const stage = Math.min(4, Math.floor(progress * 4));
+                    if (stage > c.eatBiteStage) {
+                        c.eatBiteStage = stage;
+                        for (let b = 0; b < 4; b++) spawnCrumb(c.x, c.y + 0.95, c.z, b === 0);
+                    }
+                    if (shadowDisc) {
+                        shadowDisc.visible = true;
+                        shadowDisc.position.set(0, 0.08, 0);
+                        shadowDisc.scale.setScalar(1.0);
+                    }
+                    // Finished eating -> joyful jump + hearts + stat gain!
+                    if (c.eatTimer <= 0) {
+                        c.state = 'idle';
+                        c.excitedTimer = 1.6;
+                        if (heldFruit) heldFruit.visible = false;
+                        if (bodyWrap) bodyWrap.scale.setScalar(baseScale);
+                        for (let h = 0; h < 5; h++) spawnHeart(c.x, c.y, c.z);
+                        if (onChaoAteFruit) onChaoAteFruit(c.data, c.eatKind);
+                    }
+                    continue;
+                }
+
+                // --- STATE: PETTED HAPPY REACTION ---
+                if (c.petTimer > 0) {
+                    c.state = 'petted';
+                    const groundH = getChaoGardenHeight(c.x, c.z);
+                    const hop = Math.abs(Math.sin(time * 15)) * 0.72;
+                    c.flyHeight = THREE.MathUtils.lerp(c.flyHeight, 0, Math.min(1, dt * 8));
+                    c.y = groundH + hop + c.flyHeight;
+                    c.mesh.position.set(c.x, c.y, c.z);
+                    c.mesh.rotation.y = c.yaw;
+                    if (bodyWrap) {
+                        bodyWrap.position.y = 0;
+                        bodyWrap.rotation.x = -0.10 + Math.sin(time * 12) * 0.08;
+                        bodyWrap.rotation.z = Math.sin(time * 13) * 0.18;
+                        const sq = 1.0 + Math.sin(time * 15) * 0.09;
+                        bodyWrap.scale.set(baseScale * (2 - sq), baseScale * sq, baseScale * (2 - sq));
+                    }
+                    if (wings) {
+                        const flap = Math.sin(time * 22) * 0.55;
+                        wings.userData.leftPivot.rotation.y = -0.35 + flap;
+                        wings.userData.rightPivot.rotation.y = 0.35 - flap;
+                    }
+                    if (shadowDisc) {
+                        shadowDisc.visible = true;
+                        shadowDisc.position.set(0, -hop + 0.08, 0);
+                        shadowDisc.scale.setScalar(Math.max(0.45, 1.0 - hop * 0.3));
+                    }
+                    continue;
+                }
+
+                const canWalk = (c.data.run || 1) >= 5;
+                const canFly = (c.data.fly || 1) >= 5;
+
+                // Autonomous Fruit Seeking: if a grounded fruit sits nearby, head straight to it and eat!
+                if (!c.targetFruit || !droppedFruits.includes(c.targetFruit) || !c.targetFruit.grounded || (c.targetFruit.claimedBy && c.targetFruit.claimedBy !== c.data.id)) {
+                    c.targetFruit = null;
+                    let bestDf = null;
+                    let bestDist = 26;
+                    for (const df of droppedFruits) {
+                        if (!df.grounded) continue;
+                        if (df.claimedBy && df.claimedBy !== c.data.id) continue;
+                        const d = Math.hypot(df.x - c.x, df.z - c.z);
+                        if (d < bestDist) { bestDist = d; bestDf = df; }
+                    }
+                    if (bestDf) {
+                        c.targetFruit = bestDf;
+                        bestDf.claimedBy = c.data.id;
+                        c.moving = true;
+                    }
+                }
+
+                if (c.targetFruit) {
+                    c.targetX = c.targetFruit.x;
+                    c.targetZ = c.targetFruit.z;
+                    c.moving = true;
+                    c.state = 'seek_fruit';
+                    const d = Math.hypot(c.targetX - c.x, c.targetZ - c.z);
+                    if (d < 1.55) {
+                        const kind = c.targetFruit.kind || 'fruit_garden';
+                        removeDroppedFruit(c.targetFruit);
+                        startChaoEating(c.data.id, kind);
+                        continue;
+                    }
+                } else {
+                    // Decide whether to fly (if FLY >= 5), crawl/walk, or rest!
+                    c.flyTimer -= dt;
+                    if (canFly && !c.flying && c.flyTimer <= 0) {
+                        c.flying = true;
+                        c.moving = true;
+                        c.stateTimer = 4.5 + Math.random() * 4.0;
+                        c.flyTimer = 9 + Math.random() * 8;
                         const ang = Math.random() * Math.PI * 2;
-                        const rad = 8 + Math.random() * 58;
+                        const rad = 10 + Math.random() * 52;
                         c.targetX = Math.cos(ang) * rad;
                         c.targetZ = Math.sin(ang) * rad;
+                    }
+
+                    c.stateTimer -= dt;
+                    if (c.stateTimer <= 0) {
+                        if (c.flying) {
+                            c.flying = false;
+                            c.moving = false;
+                            c.stateTimer = 2.0 + Math.random() * 2.5;
+                        } else {
+                            c.moving = !c.moving;
+                            c.stateTimer = c.moving ? (3.2 + Math.random() * 4.5) : (1.5 + Math.random() * 2.8);
+                            if (c.moving) {
+                                const ang = Math.random() * Math.PI * 2;
+                                const rad = 8 + Math.random() * 56;
+                                c.targetX = Math.cos(ang) * rad;
+                                c.targetZ = Math.sin(ang) * rad;
+                            }
+                        }
                     }
                 }
 
@@ -1291,42 +1826,123 @@ export function buildChaoGardenWorld(scene, textures) {
                     const dx = c.targetX - c.x;
                     const dz = c.targetZ - c.z;
                     const dist = Math.hypot(dx, dz);
-                    if (dist < 1.2) {
+                    if (dist < 1.2 && !c.targetFruit) {
                         c.moving = false;
-                    } else {
-                        const spd = 2.4 + Math.min(2.5, (c.data.run || 1) * 0.06);
+                        c.flying = false;
+                    } else if (dist > 0.01) {
+                        const baseSpd = c.flying ? 6.2 : (canWalk ? 3.2 : 1.7);
+                        const spd = baseSpd + Math.min(2.6, (c.data.run || 1) * 0.08);
                         c.x += (dx / dist) * spd * dt;
                         c.z += (dz / dist) * spd * dt;
                         c.yaw = Math.atan2(dx, dz);
                     }
                 }
 
+                // Update state label & locomotion animation!
+                if (c.flying) c.state = 'fly';
+                else if (c.moving) c.state = canWalk ? 'walk' : 'crawl';
+                else c.state = 'idle';
+
                 const groundH = getChaoGardenHeight(c.x, c.z);
-                const inPond = groundH < 0.5;
-                const hop = c.excitedTimer > 0 ? Math.abs(Math.sin(time * 16)) * 0.85 : 0;
-                const waddleBob = c.moving ? Math.abs(Math.sin(time * 11 + c.x)) * 0.16 : Math.sin(time * 3.2 + c.x) * 0.05;
-                c.y = (inPond ? 0.32 + Math.sin(time * 4 + c.x) * 0.12 : groundH) + hop + waddleBob;
+                const inPond = groundH < 0.5 && !c.flying;
+                const targetFlyH = c.flying ? (4.4 + Math.sin(time * 2.2 + c.x) * 1.1) : 0;
+                c.flyHeight = THREE.MathUtils.lerp(c.flyHeight, targetFlyH, Math.min(1, dt * 3.5));
+
+                const hop = c.excitedTimer > 0 ? Math.abs(Math.sin(time * 16)) * 0.8 : 0;
+                let animBob = 0;
+                if (c.flying) {
+                    animBob = Math.sin(time * 5.0 + c.x) * 0.28;
+                } else if (c.moving && canWalk) {
+                    // Confident upright SA2 walking bounce!
+                    animBob = Math.abs(Math.sin(time * 11 + c.x)) * 0.22;
+                } else if (c.moving && !canWalk) {
+                    // Cute low inchworm crawling scoot!
+                    animBob = Math.abs(Math.sin(time * 7.5 + c.x)) * 0.08;
+                } else {
+                    animBob = Math.sin(time * 3.0 + c.x) * 0.04;
+                }
+
+                c.y = (inPond ? 0.32 + Math.sin(time * 4 + c.x) * 0.12 : groundH) + c.flyHeight + hop + animBob;
                 c.mesh.position.set(c.x, c.y, c.z);
                 c.mesh.rotation.y = c.yaw;
 
-                if (c.mesh.userData.bodyWrap) {
-                    c.mesh.userData.bodyWrap.rotation.z = c.moving ? Math.sin(time * 11 + c.x) * 0.12 : 0;
+                if (bodyWrap) {
+                    if (c.flying) {
+                        bodyWrap.position.y = 0;
+                        bodyWrap.rotation.x = 0.36;
+                        bodyWrap.rotation.z = Math.sin(time * 4.5 + c.x) * 0.14;
+                        bodyWrap.scale.setScalar(baseScale);
+                    } else if (c.moving && !canWalk) {
+                        // Crawling pose: pitched forward close to grass, inchworm stretch & side-to-side wiggle!
+                        const inch = Math.sin(time * 7.5 + c.x);
+                        bodyWrap.position.y = -0.22;
+                        bodyWrap.rotation.x = 0.54 + inch * 0.10;
+                        bodyWrap.rotation.z = Math.sin(time * 7.5 + c.x) * 0.16;
+                        bodyWrap.scale.set(baseScale * (1.0 + inch * 0.06), baseScale * (0.92 - inch * 0.05), baseScale * (1.04 + inch * 0.08));
+                    } else if (c.moving && canWalk) {
+                        // Upright brisk waddle-walk!
+                        bodyWrap.position.y = 0;
+                        bodyWrap.rotation.x = 0.08;
+                        bodyWrap.rotation.z = Math.sin(time * 11 + c.x) * 0.15;
+                        bodyWrap.scale.setScalar(baseScale);
+                    } else {
+                        bodyWrap.position.y = 0;
+                        bodyWrap.rotation.x = THREE.MathUtils.lerp(bodyWrap.rotation.x, 0, Math.min(1, dt * 8));
+                        bodyWrap.rotation.z = THREE.MathUtils.lerp(bodyWrap.rotation.z, 0, Math.min(1, dt * 8));
+                        bodyWrap.scale.setScalar(baseScale);
+                    }
                 }
+
+                // Articulated flapping wings!
+                if (wings) {
+                    const flapSpeed = c.flying ? 22 : 4.2;
+                    const flapAmp = c.flying ? 0.72 : 0.16;
+                    const flap = Math.sin(time * flapSpeed + c.x) * flapAmp;
+                    wings.userData.leftPivot.rotation.y = -0.28 + flap;
+                    wings.userData.rightPivot.rotation.y = 0.28 - flap;
+                }
+
+                // Keep soft contact shadow right on the terrain below the Chao!
+                if (shadowDisc) {
+                    shadowDisc.visible = !inPond;
+                    const airOffset = c.y - groundH;
+                    shadowDisc.position.set(0, -airOffset + 0.08, 0);
+                    shadowDisc.scale.setScalar(Math.max(0.32, 1.0 - airOffset * 0.09));
+                }
+
                 if (c.mesh.userData.accent) {
                     c.mesh.userData.accent.rotation.y = time * 2.2;
                 }
             }
 
-            // Floating 3D Hearts when petting Chao!
+            // Floating 3D Hearts when petting or finishing food!
             for (let i = hearts.length - 1; i >= 0; i--) {
                 const h = hearts[i];
                 h.life -= dt;
-                h.mesh.position.y += dt * 2.4;
-                h.mesh.rotation.y += dt * 4;
-                h.mesh.scale.setScalar(Math.max(0.01, h.life));
+                h.mesh.position.x += h.driftX * dt;
+                h.mesh.position.z += h.driftZ * dt;
+                h.mesh.position.y += dt * 2.2;
+                h.mesh.rotation.y += dt * 3.8;
+                const sc = Math.max(0.01, Math.min(1.0, h.life * 1.4));
+                h.mesh.scale.setScalar(sc);
                 if (h.life <= 0) {
                     root.remove(h.mesh);
                     hearts.splice(i, 1);
+                }
+            }
+
+            // Rosy/gold food crumb bursts during 'omnomnom'!
+            for (let i = crumbs.length - 1; i >= 0; i--) {
+                const cr = crumbs[i];
+                cr.life -= dt;
+                cr.vy -= 14.0 * dt;
+                cr.mesh.position.x += cr.vx * dt;
+                cr.mesh.position.y += cr.vy * dt;
+                cr.mesh.position.z += cr.vz * dt;
+                cr.mesh.scale.setScalar(Math.max(0.01, cr.life * 1.6));
+                if (cr.life <= 0) {
+                    root.remove(cr.mesh);
+                    crumbs.splice(i, 1);
                 }
             }
         }

@@ -257,13 +257,21 @@ export function createSonicModel() {
             }
 
             // Dynamic forward lean & turn banking on the rigged 3D model!
-            if (spd > 1.5 && state.grounded) {
+            if (state.pettingTimer > 0) {
+                modelWrap.rotation.x = THREE.MathUtils.lerp(modelWrap.rotation.x, 0.24 + Math.sin(time * 14) * 0.08, Math.min(1, dt * 14));
+                modelWrap.rotation.z = THREE.MathUtils.lerp(modelWrap.rotation.z, Math.sin(time * 10) * 0.08, Math.min(1, dt * 12));
+            } else if (state.carrying) {
+                modelWrap.rotation.x = THREE.MathUtils.lerp(modelWrap.rotation.x, -0.06, Math.min(1, dt * 10));
+                modelWrap.rotation.z = THREE.MathUtils.lerp(modelWrap.rotation.z, spd > 1.5 ? THREE.MathUtils.clamp(-state.turnRate * 0.08, -0.18, 0.18) : 0, Math.min(1, dt * 10));
+            } else if (spd > 1.5 && state.grounded) {
+                modelWrap.rotation.x = THREE.MathUtils.lerp(modelWrap.rotation.x, 0, Math.min(1, dt * 10));
                 modelWrap.rotation.z = THREE.MathUtils.lerp(
                     modelWrap.rotation.z,
                     THREE.MathUtils.clamp(-state.turnRate * 0.16, -0.38, 0.38),
                     Math.min(1, dt * 10)
                 );
             } else {
+                modelWrap.rotation.x = THREE.MathUtils.lerp(modelWrap.rotation.x, 0, Math.min(1, dt * 10));
                 modelWrap.rotation.z = THREE.MathUtils.lerp(modelWrap.rotation.z, 0, Math.min(1, dt * 10));
             }
         }
