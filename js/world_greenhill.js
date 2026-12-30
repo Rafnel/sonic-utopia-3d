@@ -57,7 +57,54 @@ export const WORLD_POIS = [
     { id: 'alpine',  name: 'Snowpine Ridge',         biome: 'snow',   x: 0,     z: -980,  icon: '🏔️' },
     { id: 'jungle',  name: 'Rainforest Temple Arch', biome: 'jungle', x: 0,     z: 1060,  icon: '🌴' },
     { id: 'dunes',   name: 'Emerald Jungle Summit',  biome: 'jungle', x: 0,     z: 1780,  icon: '🌧️' },
-    { id: 'mesa',    name: 'West Grand Plateau',     biome: 'grass',  x: -1520, z: -340,  icon: '🗿' }
+    { id: 'mesa',    name: 'West Grand Plateau',     biome: 'grass',  x: -1520, z: -340,  icon: '🗿' },
+    { id: 'out_gh',  name: 'Green Hill Outpost',     biome: 'grass',  x: 140,   z: -180,  icon: '🛡️' },
+    { id: 'out_lava',name: 'Magma Crater Outpost',   biome: 'lava',   x: 1260,  z: 260,   icon: '🛡️' },
+    { id: 'out_snow',name: 'Glacier Valley Outpost', biome: 'snow',   x: -380,  z: -1240, icon: '🛡️' },
+    { id: 'out_jng', name: 'Jungle Temple Outpost',  biome: 'jungle', x: 140,   z: 1260,  icon: '🛡️' }
+];
+
+export const TIME_TRIAL_COURSES = [
+    {
+        id: 'gh_speedway',
+        name: 'Green Hill Speedway',
+        biome: 'grass',
+        icon: '🌿',
+        sMs: 14000, aMs: 20000, bMs: 28000,
+        start: [0, -24],
+        checkpoints: [[0, -160], [0, -320], [0, -490]],
+        finish: [0, -680]
+    },
+    {
+        id: 'lava_magma_run',
+        name: 'Magma Rim Run',
+        biome: 'lava',
+        icon: '🌋',
+        sMs: 18000, aMs: 25000, bMs: 34000,
+        start: [1220, -80],
+        checkpoints: [[1340, -340], [1580, -430], [1820, -330]],
+        finish: [1930, -80]
+    },
+    {
+        id: 'snow_slalom',
+        name: 'Frost Summit Slalom',
+        biome: 'snow',
+        icon: '❄️',
+        sMs: 17000, aMs: 24000, bMs: 33000,
+        start: [0, -1760],
+        checkpoints: [[-140, -1560], [140, -1360], [-110, -1160]],
+        finish: [0, -980]
+    },
+    {
+        id: 'jungle_dash',
+        name: 'Emerald Jungle Dash',
+        biome: 'jungle',
+        icon: '🌴',
+        sMs: 16000, aMs: 22000, bMs: 30000,
+        start: [0, 1020],
+        checkpoints: [[0, 1210], [0, 1400], [0, 1590]],
+        finish: [0, 1780]
+    }
 ];
 
 // Smooth analytical heightfield across a MASSIVE 5,200 x 5,200 4-Biome Island (ZERO inland water!)
@@ -2260,6 +2307,219 @@ export function buildGreenHillWorld(scene, textures) {
     const weather = createWeatherSystem(root, getGreenHillHeight);
     const moodTmpColor = new THREE.Color();
 
+    // 14. Combat Aggro Telegraph Rings & Enemy Plasma Projectiles (Badniks actively attack Sonic!)
+    const enemyProjectiles = [];
+    const projGeo = new THREE.SphereGeometry(0.68, 10, 8);
+    const projMat = new THREE.MeshBasicMaterial({ color: 0xFF3B30 });
+    const projHaloGeo = new THREE.RingGeometry(0.75, 1.05, 12);
+    const projHaloMat = new THREE.MeshBasicMaterial({ color: 0xFACC15, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
+    const warnRingGeo = new THREE.RingGeometry(1.7, 2.25, 20);
+    const warnRingMat = new THREE.MeshBasicMaterial({ color: 0xEF4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+
+    function initBadnikCombat(b, isElite = false) {
+        b.isElite = isElite;
+        b.aggroState = 'patrol'; // 'patrol' | 'telegraph' | 'charge' | 'recover'
+        b.aggroTimer = 0;
+        b.attackCooldown = 1.2 + Math.random() * 1.4;
+        b.chargeVX = 0;
+        b.chargeVZ = 0;
+        const wr = new THREE.Mesh(warnRingGeo, warnRingMat.clone());
+        wr.rotation.x = -Math.PI / 2;
+        wr.position.y = 0.25;
+        wr.visible = false;
+        b.mesh.add(wr);
+        b.warnRing = wr;
+        if (isElite) b.mesh.scale.setScalar(1.28);
+    }
+    for (const b of badniks) initBadnikCombat(b, false);
+
+    function spawnEnemyProjectile(x, y, z, dirX, dirY, dirZ, speed = 42) {
+        const g = new THREE.Group();
+        const core = new THREE.Mesh(projGeo, projMat);
+        const halo = new THREE.Mesh(projHaloGeo, projHaloMat);
+        g.add(core, halo);
+        g.position.set(x, y, z);
+        root.add(g);
+        enemyProjectiles.push({
+            mesh: g,
+            x, y, z,
+            vx: dirX * speed,
+            vy: dirY * speed,
+            vz: dirZ * speed,
+            life: 3.0
+        });
+    }
+
+    // 15. 20 Vertical Exploration RED STAR RINGS (5 per biome, high on peaks, arches & sky platforms!)
+    const redStarRings = [];
+    const rsRingGeo = new THREE.TorusGeometry(1.75, 0.34, 12, 24);
+    const rsRingMat = new THREE.MeshStandardMaterial({ color: 0xEF4444, emissive: 0xB91C1C, emissiveIntensity: 0.75, metalness: 0.6, roughness: 0.2 });
+    const rsCoreGeo = new THREE.OctahedronGeometry(0.95, 0);
+    const rsCoreMat = new THREE.MeshBasicMaterial({ color: 0xFEF08A });
+    const rsBeamGeo = new THREE.CylinderGeometry(0.28, 0.65, 58, 10, 1, true);
+    const rsBeamMat = new THREE.MeshBasicMaterial({ color: 0xEF4444, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
+
+    const redStarSpecs = [
+        // Green Hill (5)
+        { id: 'rs_gh_1', biome: 'grass',  x: 0,     z: -115,  yAdd: 12 },
+        { id: 'rs_gh_2', biome: 'grass',  x: 180,   z: -90,   yAdd: 18 },
+        { id: 'rs_gh_3', biome: 'grass',  x: -240,  z: -100,  yAdd: 16 },
+        { id: 'rs_gh_4', biome: 'grass',  x: -660,  z: -140,  yAdd: 22 },
+        { id: 'rs_gh_5', biome: 'grass',  x: -1520, z: -340,  yAdd: 26 },
+        // Magma Volcano (5)
+        { id: 'rs_lava_1', biome: 'lava', x: 740,   z: -220,  yAdd: 22 },
+        { id: 'rs_lava_2', biome: 'lava', x: 1060,  z: -380,  yAdd: 20 },
+        { id: 'rs_lava_3', biome: 'lava', x: 1560,  z: 480,   yAdd: 24 },
+        { id: 'rs_lava_4', biome: 'lava', x: 1960,  z: -260,  yAdd: 20 },
+        { id: 'rs_lava_5', biome: 'lava', x: 1580,  z: -80,   yAdd: 16 },
+        // Frost Summit (5)
+        { id: 'rs_snow_1', biome: 'snow', x: 0,     z: -980,  yAdd: 18 },
+        { id: 'rs_snow_2', biome: 'snow', x: -460,  z: -1180, yAdd: 20 },
+        { id: 'rs_snow_3', biome: 'snow', x: 460,   z: -1180, yAdd: 20 },
+        { id: 'rs_snow_4', biome: 'snow', x: -580,  z: -1720, yAdd: 22 },
+        { id: 'rs_snow_5', biome: 'snow', x: 0,     z: -1820, yAdd: 24 },
+        // Emerald Jungle (5)
+        { id: 'rs_jng_1', biome: 'jungle', x: 0,    z: 1060,  yAdd: 18 },
+        { id: 'rs_jng_2', biome: 'jungle', x: 260,  z: 1220,  yAdd: 18 },
+        { id: 'rs_jng_3', biome: 'jungle', x: -320, z: 1380,  yAdd: 20 },
+        { id: 'rs_jng_4', biome: 'jungle', x: 520,  z: 1460,  yAdd: 22 },
+        { id: 'rs_jng_5', biome: 'jungle', x: 0,    z: 1780,  yAdd: 24 }
+    ];
+    for (const spec of redStarSpecs) {
+        const g = new THREE.Group();
+        const y = getGreenHillHeight(spec.x, spec.z) + spec.yAdd;
+        const ring = new THREE.Mesh(rsRingGeo, rsRingMat);
+        const core = new THREE.Mesh(rsCoreGeo, rsCoreMat);
+        const beam = new THREE.Mesh(rsBeamGeo, rsBeamMat);
+        beam.position.y = 26;
+        g.add(ring, core, beam);
+        g.position.set(spec.x, y, spec.z);
+        root.add(g);
+        redStarRings.push({ ...spec, y, mesh: g, core, beam, collected: false });
+    }
+
+    // 16. 4 Guarded EGG CAPSULE OUTPOSTS (1 per biome, locked by elite attacking badniks!)
+    const outposts = [];
+    const capBaseMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.35 });
+    const capGlassMat = new THREE.MeshStandardMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.45, emissive: 0x0284C7, emissiveIntensity: 0.35, roughness: 0.15 });
+    const capTopMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, metalness: 0.7, roughness: 0.25 });
+    const capShieldGeo = new THREE.SphereGeometry(7.2, 20, 14);
+    const outpostSpecs = [
+        { id: 'out_gh',   name: 'Green Hill Outpost',     biome: 'grass',  x: 140,  z: -180,  guards: 4 },
+        { id: 'out_lava', name: 'Magma Crater Outpost',   biome: 'lava',   x: 1260, z: 260,   guards: 5 },
+        { id: 'out_snow', name: 'Glacier Valley Outpost', biome: 'snow',   x: -380, z: -1240, guards: 5 },
+        { id: 'out_jng',  name: 'Jungle Temple Outpost',  biome: 'jungle', x: 140,  z: 1260,  guards: 5 }
+    ];
+    for (const os of outpostSpecs) {
+        const g = new THREE.Group();
+        const y = getGreenHillHeight(os.x, os.z);
+        g.position.set(os.x, y, os.z);
+
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.9, 2.2, 16), capBaseMat);
+        base.position.y = 1.1;
+        base.castShadow = true;
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 5.2, 16), capGlassMat);
+        body.position.y = 4.6;
+        const innerCore = new THREE.Mesh(new THREE.OctahedronGeometry(1.4, 0), new THREE.MeshBasicMaterial({ color: 0xFEF08A }));
+        innerCore.position.y = 4.6;
+        const capTop = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.6, 1.2, 16), capTopMat);
+        capTop.position.y = 7.6;
+        const btn = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.8, 12), new THREE.MeshStandardMaterial({ color: 0xEF4444, emissive: 0x991B1B, emissiveIntensity: 0.4 }));
+        btn.position.y = 8.4;
+
+        const shieldMat = new THREE.MeshBasicMaterial({ color: 0xEF4444, transparent: true, opacity: 0.28, wireframe: true });
+        const shield = new THREE.Mesh(capShieldGeo, shieldMat);
+        shield.position.y = 4.2;
+
+        const beacon = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.45, 1.1, 80, 10, 1, true),
+            new THREE.MeshBasicMaterial({ color: 0xF97316, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+        );
+        beacon.position.y = 40;
+
+        g.add(base, body, innerCore, capTop, btn, shield, beacon);
+        root.add(g);
+
+        const guardList = [];
+        for (let i = 0; i < os.guards; i++) {
+            const ang = (i / os.guards) * Math.PI * 2;
+            const gx = os.x + Math.cos(ang) * 20;
+            const gz = os.z + Math.sin(ang) * 20;
+            const type = i % 3 === 0 ? 'motobug' : (i % 3 === 1 ? 'buzzer' : 'spinner');
+            const yOff = type === 'motobug' ? 0 : (type === 'buzzer' ? 8 : 10);
+            const bm = new THREE.Group();
+            const by = getGreenHillHeight(gx, gz) + yOff;
+            bm.position.set(gx, by, gz);
+            root.add(bm);
+            const guardObj = {
+                type,
+                x: gx, z: gz, y: by,
+                baseX: gx, baseZ: gz,
+                yOff,
+                range: 18,
+                speed: 9.5,
+                phase: ang,
+                alive: true,
+                respawnTimer: 0,
+                mixer: null,
+                mesh: bm,
+                outpostId: os.id
+            };
+            initBadnikCombat(guardObj, true);
+            badniks.push(guardObj);
+            guardList.push(guardObj);
+        }
+
+        outposts.push({
+            ...os,
+            y,
+            mesh: g,
+            shield,
+            beacon,
+            innerCore,
+            guards: guardList,
+            cleared: false,
+            shieldDown: false
+        });
+    }
+
+    // 17. 4 Biome TIME TRIAL COURSES (Start Gate + Boost Checkpoint Rings + Finish Gate!)
+    const timeTrials = [];
+    const ttStartMat = new THREE.MeshStandardMaterial({ color: 0x22C55E, emissive: 0x15803D, emissiveIntensity: 0.75, roughness: 0.25 });
+    const ttCpMat    = new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 0.85, roughness: 0.2 });
+    const ttFinMat   = new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xCA8A04, emissiveIntensity: 0.9, roughness: 0.2 });
+    const ttRingGeo  = new THREE.TorusGeometry(6.8, 0.72, 12, 28);
+    const ttBeamGeo  = new THREE.CylinderGeometry(0.6, 1.4, 95, 10, 1, true);
+
+    function makeTrialGate(x, z, mat, beamColor, faceX, faceZ) {
+        const y = getGreenHillHeight(x, z);
+        const g = new THREE.Group();
+        const ring = new THREE.Mesh(ttRingGeo, mat);
+        ring.position.y = 7.4;
+        const beam = new THREE.Mesh(ttBeamGeo, new THREE.MeshBasicMaterial({ color: beamColor, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+        beam.position.y = 48;
+        g.add(ring, beam);
+        g.position.set(x, y, z);
+        g.rotation.y = Math.atan2(faceX - x, faceZ - z);
+        root.add(g);
+        return { x, y, z, mesh: g, ring, beam };
+    }
+
+    for (const c of TIME_TRIAL_COURSES) {
+        const firstCp = c.checkpoints[0];
+        const lastCp = c.checkpoints[c.checkpoints.length - 1];
+        const startGate = makeTrialGate(c.start[0], c.start[1], ttStartMat, 0x22C55E, firstCp[0], firstCp[1]);
+        const cpGates = c.checkpoints.map((pt, idx) => {
+            const nxt = idx + 1 < c.checkpoints.length ? c.checkpoints[idx + 1] : c.finish;
+            const gt = makeTrialGate(pt[0], pt[1], ttCpMat, 0x38BDF8, nxt[0], nxt[1]);
+            gt.beam.visible = false;
+            return gt;
+        });
+        const finishGate = makeTrialGate(c.finish[0], c.finish[1], ttFinMat, 0xFACC15, lastCp[0], lastCp[1]);
+        finishGate.beam.visible = false;
+        timeTrials.push({ ...c, startGate, cpGates, finishGate });
+    }
+
     return {
         root,
         ocean,
@@ -2268,6 +2528,10 @@ export function buildGreenHillWorld(scene, textures) {
         springs,
         rings,
         badniks,
+        enemyProjectiles,
+        redStarRings,
+        outposts,
+        timeTrials,
         portalPos,
         portalRing,
         portalDisc,
@@ -2328,7 +2592,7 @@ export function buildGreenHillWorld(scene, textures) {
             portalRing.rotation.z = time * 1.4;
             portalDisc.material.opacity = 0.45 + Math.sin(time * 3.5) * 0.18;
 
-            // Spin & hide/respawn all 650+ rings in a single GPU InstancedMesh!
+            // Spin & hide/respawn all golden rings in a single GPU InstancedMesh!
             for (let i = 0; i < rings.length; i++) {
                 const r = rings[i];
                 if (r.collected) {
@@ -2346,6 +2610,29 @@ export function buildGreenHillWorld(scene, textures) {
             }
             ringInst.instanceMatrix.needsUpdate = true;
 
+            // Animate 20 Red Star Rings
+            for (const rs of redStarRings) {
+                if (rs.collected) continue;
+                rs.mesh.rotation.y = time * 2.2 + rs.x * 0.01;
+                rs.core.rotation.x = time * 3.0;
+                rs.mesh.position.y = rs.y + Math.sin(time * 2.6 + rs.z * 0.05) * 0.9;
+            }
+
+            // Animate Guarded Outposts
+            for (const op of outposts) {
+                if (op.cleared) continue;
+                op.innerCore.rotation.y = time * 2.8;
+                op.innerCore.rotation.x = time * 1.4;
+                if (!op.shieldDown) {
+                    op.shield.rotation.y = time * 0.9;
+                    const rem = op.guards.filter((g) => g.alive).length;
+                    if (rem === 0) {
+                        op.shieldDown = true;
+                        op.shield.visible = false;
+                    }
+                }
+            }
+
             // Animate dash pad cooldowns & springs
             for (const dp of dashPads) {
                 if (dp.cooldown > 0) dp.cooldown -= dt;
@@ -2356,30 +2643,105 @@ export function buildGreenHillWorld(scene, textures) {
                 sp.mesh.scale.set(1, bounce, 1);
             }
 
-            // Patrol & animate 3D GLB badniks
+            // Aggressive Patrol + Attack AI for 3D GLB Badniks!
             for (const b of badniks) {
                 if (!b.alive) {
+                    // Outpost guards stay down once defeated until outpost cleared!
+                    if (b.outpostId) continue;
                     b.respawnTimer -= dt;
                     if (b.respawnTimer <= 0) {
                         b.alive = true;
+                        b.aggroState = 'patrol';
                         b.mesh.visible = true;
+                        if (b.warnRing) b.warnRing.visible = false;
                     }
                     continue;
                 }
                 if (b.mixer) b.mixer.update(dt);
-                b.phase += dt * (b.speed * 0.12);
-                const nx = b.baseX + Math.sin(b.phase) * b.range;
-                const nz = b.baseZ + Math.cos(b.phase * 0.6) * (b.range * 0.35);
-                const dx = nx - b.x;
-                const dz = nz - b.z;
-                b.x = nx;
-                b.z = nz;
+                if (b.attackCooldown > 0) b.attackCooldown -= dt;
+
+                const distToPlayer = playerPos ? Math.hypot(playerPos.x - b.x, playerPos.z - b.z) : 9999;
+                const aggroDist = b.isElite ? 68 : (b.type === 'motobug' ? 42 : 56);
+
+                if (b.aggroState === 'telegraph') {
+                    b.aggroTimer -= dt;
+                    if (b.warnRing) {
+                        b.warnRing.visible = true;
+                        b.warnRing.scale.setScalar(1.0 + Math.sin(time * 28) * 0.28);
+                    }
+                    if (playerPos) {
+                        b.mesh.rotation.y = Math.atan2(playerPos.x - b.x, playerPos.z - b.z);
+                    }
+                    if (b.aggroTimer <= 0 && playerPos) {
+                        const dx = playerPos.x - b.x;
+                        const dy = (playerPos.y + 1.2) - (b.y + 0.8);
+                        const dz = playerPos.z - b.z;
+                        const d = Math.max(0.01, Math.hypot(dx, dy, dz));
+                        const hd = Math.max(0.01, Math.hypot(dx, dz));
+                        if (b.type === 'buzzer') {
+                            // Buzz Bomber fires plasma stinger toward Sonic!
+                            spawnEnemyProjectile(b.x, b.y + 0.6, b.z, dx / d, dy / d, dz / d, b.isElite ? 52 : 40);
+                            b.aggroState = 'patrol';
+                            b.attackCooldown = b.isElite ? 2.1 : 3.2;
+                            if (b.warnRing) b.warnRing.visible = false;
+                        } else {
+                            // Motobug / Spinner CHARGES straight at Sonic!
+                            const chargeSpd = b.isElite ? 48 : 36;
+                            b.chargeVX = (dx / hd) * chargeSpd;
+                            b.chargeVZ = (dz / hd) * chargeSpd;
+                            b.aggroState = 'charge';
+                            b.aggroTimer = 0.85;
+                        }
+                    }
+                } else if (b.aggroState === 'charge') {
+                    b.aggroTimer -= dt;
+                    b.x += b.chargeVX * dt;
+                    b.z += b.chargeVZ * dt;
+                    // Tether gently around home spot so badniks never drift off cliffs
+                    if (Math.hypot(b.x - b.baseX, b.z - b.baseZ) > b.range * 2.4) {
+                        b.aggroTimer = 0;
+                    }
+                    if (b.aggroTimer <= 0) {
+                        b.aggroState = 'patrol';
+                        b.attackCooldown = b.isElite ? 1.8 : 2.8;
+                        if (b.warnRing) b.warnRing.visible = false;
+                    }
+                } else {
+                    if (b.warnRing) b.warnRing.visible = false;
+                    b.phase += dt * (b.speed * 0.12);
+                    const nx = b.baseX + Math.sin(b.phase) * b.range;
+                    const nz = b.baseZ + Math.cos(b.phase * 0.6) * (b.range * 0.35);
+                    const dx = nx - b.x;
+                    const dz = nz - b.z;
+                    b.x += dx * Math.min(1, dt * 4.5);
+                    b.z += dz * Math.min(1, dt * 4.5);
+                    if (b.type === 'spinner') b.mesh.rotation.y += dt * 4.2;
+                    else if (Math.hypot(dx, dz) > 0.001) b.mesh.rotation.y = Math.atan2(dx, dz);
+
+                    // Trigger aggro telegraph when Sonic enters range!
+                    if (distToPlayer < aggroDist && b.attackCooldown <= 0) {
+                        b.aggroState = 'telegraph';
+                        b.aggroTimer = b.isElite ? 0.50 : 0.70;
+                    }
+                }
+
                 b.y = getGreenHillHeight(b.x, b.z) + (b.yOff ? b.yOff + Math.sin(time * 4 + b.phase) * 1.4 : 0);
                 b.mesh.position.set(b.x, b.y, b.z);
-                if (b.type === 'spinner') {
-                    b.mesh.rotation.y += dt * 4.2;
-                } else if (Math.hypot(dx, dz) > 0.001) {
-                    b.mesh.rotation.y = Math.atan2(dx, dz);
+                if (b.type === 'spinner' && b.aggroState !== 'telegraph') b.mesh.rotation.y += dt * 5.0;
+            }
+
+            // Update flying Enemy Plasma Projectiles!
+            for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                const pr = enemyProjectiles[i];
+                pr.life -= dt;
+                pr.x += pr.vx * dt;
+                pr.y += pr.vy * dt;
+                pr.z += pr.vz * dt;
+                pr.mesh.position.set(pr.x, pr.y, pr.z);
+                pr.mesh.rotation.y += dt * 8;
+                if (pr.life <= 0 || pr.y < getGreenHillHeight(pr.x, pr.z) - 0.5) {
+                    root.remove(pr.mesh);
+                    enemyProjectiles.splice(i, 1);
                 }
             }
 

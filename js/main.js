@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createTextures } from './textures.js';
 import { SoundEngine } from './audio.js';
-import { buildGreenHillWorld, WORLD_RADIUS, getBiomeWeights, getBiomeName, WORLD_POIS } from './world_greenhill.js';
+import { buildGreenHillWorld, WORLD_RADIUS, getBiomeWeights, getBiomeName, WORLD_POIS, TIME_TRIAL_COURSES } from './world_greenhill.js';
 import { buildChaoGardenWorld, GARDEN_RADIUS } from './world_chao.js';
 import { createSonicModel } from './sonic3d.js';
 
@@ -1178,22 +1178,50 @@ function stepPhysics(dt, time) {
             }
         }
 
-        // 5. 3D Badnik Collisions (Spinball / Homing Attack pop & bounce!)
+        // 5. 3D Badnik Collisions (Spinball / Homing Attack pop, Chain Combo & Outpost Guard Tracking!)
+        if (comboTimer > 0) {
+            comboTimer -= dt;
+            if (comboTimer <= 0) comboCount = 0;
+        }
         const isHoming = player.homingActive || player.homingGrace > 0;
         const attacking = player.rolling || player.spindash || player.ballAir || isHoming || (!player.grounded && player.vel.y < -2);
         for (const b of greenHill.badniks) {
             if (!b.alive) continue;
-            const hitR = isHoming ? 3.8 : 2.6;
+            const hitR = isHoming ? 4.0 : (b.isElite ? 3.2 : 2.6);
             if (Math.hypot(player.pos.x - b.x, (player.pos.y + 1.0) - (b.y + 1.0), player.pos.z - b.z) < hitR) {
                 if (attacking) {
                     b.alive = false;
                     b.respawnTimer = 18;
                     b.mesh.visible = false;
-                    sessionRings += 3; // Bonus rings for popping badniks!
+                    if (b.warnRing) b.warnRing.visible = false;
+
+                    // Homing Chain Combo Multiplier (x1 -> x5)!
+                    comboCount = Math.min(10, comboCount + 1);
+                    comboTimer = 4.5;
+                    const mult = Math.min(5, Math.max(1, Math.ceil(comboCount / 1.5)));
+                    const bonus = 3 * mult;
+                    sessionRings += bonus;
                     audio.sfxPop();
                     const popCenter = new THREE.Vector3(b.x, b.y + 1.2, b.z);
                     spawnBadnikPop(popCenter);
                     if (greenHill.spawnFreedFlicky) greenHill.spawnFreedFlicky(popCenter);
+
+                    if (b.outpostId) {
+                        const op = greenHill.outposts.find((o) => o.id === b.outpostId);
+                        if (op && !op.cleared) {
+                            const rem = op.guards.filter((g) => g.alive).length;
+                            if (rem === 0) {
+                                op.shieldDown = true;
+                                op.shield.visible = false;
+                                showToast(`🛡️ ${op.name}: SHIELD DOWN! Smash the Capsule!`);
+                            } else {
+                                showToast(`🛡️ Elite Guard Down! ${rem} left!`);
+                            }
+                        }
+                    } else if (mult >= 2) {
+                        showToast(`COMBO ×${mult}! +${bonus} Rings!`);
+                    }
+
                     if (isHoming || !player.grounded) {
                         player.homingActive = false;
                         player.homingTarget = null;
@@ -1206,17 +1234,138 @@ function stepPhysics(dt, time) {
                         player.vel.z *= 0.45;
                     }
                 } else if (player.invulnTimer <= 0) {
-                    // Classic Sonic ring scatter knockback
-                    const lost = Math.min(sessionRings, 10);
+                    const lost = Math.min(sessionRings, b.isElite ? 15 : 10);
                     sessionRings -= lost;
-                    player.hurtTimer = 0.6;
+                    comboCount = 0;
+                    comboTimer = 0;
+                    player.hurtTimer = 0.65;
                     player.invulnTimer = 2.0;
                     player.grounded = false;
-                    player.vel.y = 16;
-                    player.vel.x = -Math.sin(player.yaw) * 14;
-                    player.vel.z = -Math.cos(player.yaw) * 14;
+                    player.vel.y = 18;
+                    player.vel.x = -Math.sin(player.yaw) * 16;
+                    player.vel.z = -Math.cos(player.yaw) * 16;
                     audio.sfxHurt();
-                    spawnFx(player.pos, 0xFFD700, 10, 14, 0.6);
+                    spawnFx(player.pos, 0xFFD700, 12, 16, 0.6);
+                    showToast(lost > 0 ? `OUCH! -${lost} Rings!` : 'Watch out! Attack with Homing/Spin!');
+                }
+            }
+        }
+
+        // 5B. Enemy Plasma Projectile Hits (from attacking Buzz Bombers!)
+        for (let i = greenHill.enemyProjectiles.length - 1; i >= 0; i--) {
+            const pr = greenHill.enemyProjectiles[i];
+            if (Math.hypot(player.pos.x - pr.x, (player.pos.y + 1.2) - pr.y, player.pos.z - pr.z) < 2.1) {
+                greenHill.root.remove(pr.mesh);
+                greenHill.enemyProjectiles.splice(i, 1);
+                if (player.invulnTimer <= 0) {
+                    const lost = Math.min(sessionRings, 12);
+                    sessionRings -= lost;
+                    comboCount = 0;
+                    comboTimer = 0;
+                    player.hurtTimer = 0.65;
+                    player.invulnTimer = 1.9;
+                    player.grounded = false;
+                    player.vel.y = 16;
+                    audio.sfxHurt();
+                    spawnFx(player.pos, 0xFF3B30, 10, 14, 0.55);
+                    showToast(lost > 0 ? `ZAPPED! -${lost} Rings!` : 'Dodged/Zapped! Watch for Buzz Bombers!');
+                }
+            }
+        }
+
+        // 5C. Vertical Exploration RED STAR RINGS (20 total, 5 per biome!)
+        for (const rs of greenHill.redStarRings) {
+            if (rs.collected) continue;
+            if (Math.hypot(player.pos.x - rs.x, (player.pos.y + 1.2) - rs.y, player.pos.z - rs.z) < 3.4) {
+                rs.collected = true;
+                rs.mesh.visible = false;
+                progressState.redStars[rs.id] = true;
+                saveProgress();
+                sessionRings += 25;
+                audio.sfxChaoHappy();
+                spawnFx(new THREE.Vector3(rs.x, rs.y, rs.z), 0xEF4444, 14, 16, 0.7);
+                const biomeStars = greenHill.redStarRings.filter((x) => x.biome === rs.biome);
+                const found = biomeStars.filter((x) => x.collected).length;
+                if (found === biomeStars.length) {
+                    sessionRings += 100;
+                    showToast(`★ ALL ${found}/5 ${rs.biome.toUpperCase()} RED STARS! +125 RINGS!`);
+                } else {
+                    showToast(`★ RED STAR RING (${found}/5 ${rs.biome.toUpperCase()})! +25 Rings!`);
+                }
+                updateRedStarHud();
+            }
+        }
+
+        // 5D. Guarded EGG CAPSULE OUTPOSTS (Smash once all elite guards are defeated!)
+        for (const op of greenHill.outposts) {
+            if (op.cleared) continue;
+            const d = Math.hypot(player.pos.x - op.x, player.pos.z - op.z);
+            if (d < 7.2 && Math.abs(player.pos.y - op.y) < 12) {
+                if (!op.shieldDown) {
+                    if (player.invulnTimer <= 0 && d < 6.4) {
+                        const rem = op.guards.filter((g) => g.alive).length;
+                        player.vel.x = (player.pos.x - op.x) * 3.5;
+                        player.vel.z = (player.pos.z - op.z) * 3.5;
+                        showToast(`🛡️ Shield locked! Defeat ${rem} guard${rem === 1 ? '' : 's'}!`);
+                    }
+                } else if (attacking || player.horizSpeed > 18) {
+                    op.cleared = true;
+                    op.mesh.visible = false;
+                    progressState.outposts[op.id] = true;
+                    saveProgress();
+                    sessionRings += 50;
+                    audio.sfxChaoHappy();
+                    const center = new THREE.Vector3(op.x, op.y + 4, op.z);
+                    spawnBadnikPop(center);
+                    for (let f = 0; f < 8; f++) {
+                        if (greenHill.spawnFreedFlicky) greenHill.spawnFreedFlicky(center);
+                    }
+                    showToast(`💥 ${op.name} CLEARED! +50 Rings & 8 Flickies!`);
+                }
+            }
+        }
+
+        // 5E. Biome TIME TRIAL COURSES (Start Gate -> Boost Checkpoints -> Finish Gate!)
+        if (activeTrial) {
+            activeTrial.elapsedMs += dt * 1000;
+            const course = activeTrial.course;
+            const cpIdx = activeTrial.cpIdx;
+            if (cpIdx < course.cpGates.length) {
+                const gt = course.cpGates[cpIdx];
+                if (Math.hypot(player.pos.x - gt.x, player.pos.z - gt.z) < 11.5) {
+                    gt.beam.visible = false;
+                    activeTrial.cpIdx++;
+                    if (activeTrial.cpIdx < course.cpGates.length) {
+                        course.cpGates[activeTrial.cpIdx].beam.visible = true;
+                    } else {
+                        course.finishGate.beam.visible = true;
+                    }
+                    // Speed boost ring kick!
+                    const boostSpd = Math.max(player.horizSpeed, 78);
+                    player.vel.x = Math.sin(player.yaw) * boostSpd;
+                    player.vel.z = Math.cos(player.yaw) * boostSpd;
+                    audio.sfxRing();
+                    showToast(`CHECKPOINT ${activeTrial.cpIdx}/${course.cpGates.length}! BOOST!`);
+                }
+            } else {
+                const fin = course.finishGate;
+                if (Math.hypot(player.pos.x - fin.x, player.pos.z - fin.z) < 12.5) {
+                    fin.beam.visible = false;
+                    const finishMs = Math.round(activeTrial.elapsedMs);
+                    const finishedCourse = course;
+                    activeTrial = null;
+                    handleTimeTrialFinish(finishedCourse, finishMs);
+                }
+            }
+        } else {
+            for (const c of greenHill.timeTrials) {
+                if (Math.hypot(player.pos.x - c.startGate.x, player.pos.z - c.startGate.z) < 9.5) {
+                    c.cpGates.forEach((g, idx) => { g.beam.visible = idx === 0; });
+                    c.finishGate.beam.visible = false;
+                    activeTrial = { course: c, elapsedMs: 0, cpIdx: 0 };
+                    audio.sfxRing();
+                    showToast(`⏱️ ${c.name} STARTED! Hit all Boost Gates!`);
+                    break;
                 }
             }
         }
@@ -1497,6 +1646,198 @@ function updateAccountHud() {
     if (hudBank) hudBank.textContent = accountState.user.rings ?? 0;
 }
 
+// ============================================================================
+// OPEN-WORLD PROGRESS, HOMING COMBO, TIME TRIALS & ONLINE LEADERBOARDS
+// ============================================================================
+const PROGRESS_KEY = 'sonic_utopia_progress_v1';
+let progressState = { redStars: {}, outposts: {}, bestTimes: {} };
+try {
+    const raw = localStorage.getItem(PROGRESS_KEY);
+    if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === 'object') {
+            progressState = {
+                redStars: p.redStars || {},
+                outposts: p.outposts || {},
+                bestTimes: p.bestTimes || {}
+            };
+        }
+    }
+} catch (_) {}
+
+function saveProgress() {
+    try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progressState)); } catch (_) {}
+}
+
+// Hydrate already-collected Red Stars & cleared Outposts from saved progress
+for (const rs of greenHill.redStarRings) {
+    if (progressState.redStars[rs.id]) {
+        rs.collected = true;
+        rs.mesh.visible = false;
+    }
+}
+for (const op of greenHill.outposts) {
+    if (progressState.outposts[op.id]) {
+        op.cleared = true;
+        op.shieldDown = true;
+        op.mesh.visible = false;
+        for (const g of op.guards) {
+            g.alive = false;
+            g.mesh.visible = false;
+        }
+    }
+}
+
+let comboCount = 0;
+let comboTimer = 0;
+let activeTrial = null;
+let onlineLeaderboards = {};
+let activeLbCourse = TIME_TRIAL_COURSES[0].id;
+
+const hudRedStars = document.getElementById('hud-redstars');
+const ttHud = document.getElementById('tt-hud');
+const ttName = document.getElementById('tt-name');
+const ttTime = document.getElementById('tt-time');
+const ttCp = document.getElementById('tt-cp');
+const comboBadge = document.getElementById('combo-badge');
+const lbModal = document.getElementById('lb-modal');
+const btnLb = document.getElementById('btn-lb');
+const btnCloseLb = document.getElementById('btn-close-lb');
+
+function updateRedStarHud() {
+    if (!hudRedStars) return;
+    const found = greenHill.redStarRings.filter((r) => r.collected).length;
+    hudRedStars.textContent = `${found}/${greenHill.redStarRings.length}`;
+}
+updateRedStarHud();
+
+function formatMs(ms) {
+    return `${(ms / 1000).toFixed(2)}s`;
+}
+
+function rankColor(rank) {
+    if (rank === 'S') return '#FACC15';
+    if (rank === 'A') return '#38BDF8';
+    if (rank === 'B') return '#4ADE80';
+    return '#94A3B8';
+}
+
+function getCourseRank(course, ms) {
+    if (ms <= course.sMs) return 'S';
+    if (ms <= course.aMs) return 'A';
+    if (ms <= course.bMs) return 'B';
+    return 'C';
+}
+
+async function fetchLeaderboards() {
+    try {
+        const res = await fetch('/api/timetrials');
+        if (res.ok) {
+            const data = await res.json();
+            if (data && data.leaderboards) onlineLeaderboards = data.leaderboards;
+        }
+    } catch (_) {}
+    if (lbModal && lbModal.classList.contains('open')) renderLeaderboardModal();
+}
+
+async function handleTimeTrialFinish(course, finishMs) {
+    const rank = getCourseRank(course, finishMs);
+    const reward = rank === 'S' ? 80 : rank === 'A' ? 50 : rank === 'B' ? 30 : 15;
+    sessionRings += reward;
+    const prevBest = progressState.bestTimes[course.id];
+    const isLocalPB = !prevBest || finishMs < prevBest;
+    if (isLocalPB) {
+        progressState.bestTimes[course.id] = finishMs;
+        saveProgress();
+    }
+    audio.sfxChaoHappy();
+    showToast(`🏁 ${course.name}: ${formatMs(finishMs)} [${rank}] +${reward} Rings${isLocalPB ? ' · NEW PB!' : ''}`);
+
+    try {
+        const res = await fetch('/api/timetrials', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ courseId: course.id, timeMs: finishMs })
+        });
+        if (res.ok) {
+            const data = await res.json();
+            if (data.leaderboard) onlineLeaderboards[course.id] = data.leaderboard;
+        }
+    } catch (_) {}
+}
+
+function renderLeaderboardModal() {
+    const tabsEl = document.getElementById('lb-tabs');
+    const metaEl = document.getElementById('lb-course-meta');
+    const rowsEl = document.getElementById('lb-rows');
+    if (!tabsEl || !metaEl || !rowsEl) return;
+
+    tabsEl.innerHTML = TIME_TRIAL_COURSES.map((c) => `
+        <button class="tab-btn ${c.id === activeLbCourse ? 'active' : ''}" data-lb-course="${c.id}" style="font-size:11px;padding:5px 9px;">${c.icon} ${c.name.split(' ')[0]}</button>
+    `).join('');
+
+    const course = TIME_TRIAL_COURSES.find((c) => c.id === activeLbCourse) || TIME_TRIAL_COURSES[0];
+    const pb = progressState.bestTimes[course.id];
+    metaEl.innerHTML = `
+        <span>S ≤${(course.sMs/1000)}s · A ≤${(course.aMs/1000)}s · Your PB: <b style="color:#FEF08A;">${pb ? formatMs(pb) : '--'}</b></span>
+        <button class="mini-btn" id="btn-lb-warp" style="padding:4px 9px;font-size:10px;">GO TO GATE</button>
+    `;
+    const warpBtn = document.getElementById('btn-lb-warp');
+    if (warpBtn) {
+        warpBtn.onclick = () => {
+            if (currentMode !== 'greenhill') switchWorld('greenhill');
+            const [sx, sz] = course.start;
+            player.pos.set(sx, greenHill.getHeight(sx, sz) + 3.0, sz + 18);
+            player.vel.set(0, 0, 0);
+            player.yaw = Math.atan2(course.checkpoints[0][0] - sx, course.checkpoints[0][1] - sz);
+            activeTrial = null;
+            lbModal.classList.remove('open');
+            showToast(`Warped to ${course.name} Start Gate!`);
+        };
+    }
+
+    const rows = onlineLeaderboards[course.id] || [];
+    if (!rows.length) {
+        rowsEl.innerHTML = `<div style="text-align:center;color:#94A3B8;font-size:12px;padding:18px 8px;">No online times yet — run through the green Start Gate to set the first record!</div>`;
+    } else {
+        rowsEl.innerHTML = rows.map((r, i) => `
+            <div class="lb-row">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <span style="color:#94A3B8;width:18px;">#${i + 1}</span>
+                    <span style="color:#F8FAFC;">${r.player_tag}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="lb-rank" style="background:${rankColor(r.rank)};">${r.rank}</span>
+                    <span style="color:#FEF08A;font-variant-numeric:tabular-nums;">${formatMs(r.best_ms)}</span>
+                </div>
+            </div>
+        `).join('');
+    }
+}
+
+if (btnLb && lbModal) {
+    btnLb.addEventListener('click', () => {
+        audio.init();
+        lbModal.classList.add('open');
+        renderLeaderboardModal();
+        fetchLeaderboards();
+    });
+}
+if (btnCloseLb && lbModal) {
+    btnCloseLb.addEventListener('click', () => lbModal.classList.remove('open'));
+}
+if (lbModal) {
+    lbModal.addEventListener('click', (e) => {
+        const tb = e.target.closest('[data-lb-course]');
+        if (tb) {
+            activeLbCourse = tb.dataset.lbCourse;
+            renderLeaderboardModal();
+        } else if (e.target === lbModal) {
+            lbModal.classList.remove('open');
+        }
+    });
+}
+
 function updateModeUI() {
     const isGarden = currentMode === 'chao';
     hudZone.textContent = isGarden ? 'CHAO GARDEN' : 'GREEN HILL';
@@ -1505,6 +1846,9 @@ function updateModeUI() {
     document.getElementById('btn-roll').style.display = isGarden ? 'none' : 'flex';
     btnInteract.style.display = isGarden ? 'flex' : 'none';
     document.getElementById('rings-pill').style.display = isGarden ? 'none' : 'flex';
+    const rsPill = document.getElementById('redstar-pill');
+    if (rsPill) rsPill.style.display = isGarden ? 'none' : 'flex';
+    if (btnLb) btnLb.style.display = isGarden ? 'none' : 'inline-flex';
     if (bankPill) bankPill.style.display = isGarden ? 'flex' : 'none';
     const btnMapEl = document.getElementById('btn-map');
     if (btnMapEl) btnMapEl.style.display = isGarden ? 'none' : 'inline-flex';
@@ -1919,6 +2263,25 @@ function animate(now) {
     if (currentMode === 'greenhill') {
         hudZone.textContent = getBiomeName(player.pos.x, player.pos.z);
         if (mapModal && mapModal.classList.contains('open')) renderWorldMap();
+    }
+    if (ttHud) {
+        if (currentMode === 'greenhill' && activeTrial) {
+            ttHud.classList.add('show');
+            if (ttName) ttName.textContent = activeTrial.course.name.toUpperCase();
+            if (ttTime) ttTime.textContent = formatMs(activeTrial.elapsedMs);
+            if (ttCp) ttCp.textContent = `${activeTrial.cpIdx}/${activeTrial.course.cpGates.length}`;
+        } else {
+            ttHud.classList.remove('show');
+        }
+    }
+    if (comboBadge) {
+        const mult = Math.min(5, Math.max(1, Math.ceil(comboCount / 1.5)));
+        if (currentMode === 'greenhill' && comboCount >= 2 && comboTimer > 0) {
+            comboBadge.textContent = `COMBO ×${mult}!`;
+            comboBadge.classList.add('show');
+        } else {
+            comboBadge.classList.remove('show');
+        }
     }
     const mph = Math.round(player.horizSpeed * 1.4);
     const speedLinesEl = document.getElementById('speed-lines');

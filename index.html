@@ -330,6 +330,35 @@
         }
         .map-poi-btn:hover { border-color: #38BDF8; background: rgba(51, 65, 85, 0.92); }
         .map-poi-dist { color: #7DD3FC; font-weight: 800; font-size: 10px; white-space: nowrap; }
+
+        #tt-hud {
+            position: fixed; left: 50%; top: 58px; transform: translateX(-50%);
+            z-index: 26; padding: 7px 18px; border-radius: 999px;
+            background: rgba(15, 23, 42, 0.90); border: 2px solid #22C55E;
+            color: #F8FAFC; font-family: 'Chakra Petch', sans-serif; font-weight: 700;
+            display: none; align-items: center; gap: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+        }
+        #tt-hud.show { display: flex; }
+        #tt-hud .tt-time { color: #FEF08A; font-size: 19px; font-variant-numeric: tabular-nums; }
+        #tt-hud .tt-cp { color: #7DD3FC; font-size: 12px; }
+        #combo-badge {
+            position: fixed; left: 16px; top: 64px; z-index: 25;
+            padding: 6px 13px; border-radius: 12px;
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.92), rgba(245, 158, 11, 0.92));
+            color: #FFF; font-family: 'Chakra Petch', sans-serif; font-weight: 800; font-size: 15px;
+            border: 1.5px solid #FEF08A; box-shadow: 0 6px 20px rgba(239, 68, 68, 0.45);
+            opacity: 0; transform: scale(0.85); pointer-events: none; transition: all 140ms ease;
+        }
+        #combo-badge.show { opacity: 1; transform: scale(1); }
+        #lb-modal {
+            position: fixed; inset: 0; z-index: 48; display: none;
+            align-items: center; justify-content: center; padding: 14px;
+            background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(8px);
+        }
+        #lb-modal.open { display: flex; }
+        .lb-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: 10px; background: rgba(30, 41, 59, 0.85); font-size: 12px; font-weight: 700; margin-top: 5px; }
+        .lb-rank { padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 11px; color: #0F172A; }
     </style>
 </head>
 <body>
@@ -341,16 +370,25 @@
         <div class="hud-group">
             <div class="hud-pill"><span id="hud-zone">GREEN HILL</span></div>
             <div class="hud-pill" id="rings-pill"><span class="ring-dot"></span><span class="val" id="hud-rings">0</span></div>
+            <div class="hud-pill" id="redstar-pill" style="color:#FCA5A5;">★ <span class="val" id="hud-redstars">0/20</span></div>
             <div class="hud-pill" id="bank-pill" style="display:none;"><span class="ring-dot"></span>BANK <span class="val" id="hud-bank">0</span></div>
         </div>
         <div class="hud-group">
             <button class="hud-btn green" id="btn-open-chao" style="display:none;">CHAO &amp; SHOP</button>
+            <button class="hud-btn ghost" id="btn-lb" aria-label="Time Trial Leaderboards">🏆 RANKS</button>
             <button class="hud-btn ghost" id="btn-map" aria-label="World Map">🗺️ MAP</button>
             <button class="hud-btn" id="btn-switch-world">CHAO GARDEN</button>
             <button class="hud-btn ghost" id="btn-mute" aria-label="Toggle Sound">🔊</button>
             <div class="hud-pill" id="fps-pill" style="min-width:62px;justify-content:center;font-variant-numeric:tabular-nums;"><span id="hud-fps" style="color:#4ADE80;">60 FPS</span></div>
         </div>
     </div>
+
+    <div id="tt-hud">
+        <span id="tt-name" style="font-size:12px;color:#86EFAC;">SPEEDWAY</span>
+        <span class="tt-time" id="tt-time">00.00s</span>
+        <span class="tt-cp" id="tt-cp">0/3</span>
+    </div>
+    <div id="combo-badge">COMBO ×2!</div>
 
     <div id="homing-reticle"></div>
     <div id="prompt-pill">PET CHEESE</div>
@@ -406,6 +444,19 @@
                 Tap any Point of Interest below to Fast Travel, or run seamlessly in any direction!
             </div>
             <div class="map-poi-grid" id="map-poi-list"></div>
+        </div>
+    </div>
+
+    <!-- Online Time Trial Leaderboard Modal -->
+    <div id="lb-modal">
+        <div class="map-panel" style="max-width:460px;">
+            <div class="map-header">
+                <div class="map-title">🏆 TIME TRIAL LEADERBOARDS</div>
+                <button class="hud-btn ghost" id="btn-close-lb">✕</button>
+            </div>
+            <div class="tabs" id="lb-tabs" style="flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
+            <div id="lb-course-meta" style="font-size:11px;color:#CBD5E1;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"></div>
+            <div id="lb-rows" style="max-height:260px;overflow-y:auto;"></div>
         </div>
     </div>
 
